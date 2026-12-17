@@ -144,7 +144,7 @@ L'ordre logique est le suivant :
 
 0. Préparer les extraits OSM locaux (voir ci-dessus), si `OSM_SOURCE = "local"`.
 1. Exécuter `Notebook/Step 0/0_1_Load_osm_networks_and_nodes_bike_walk.ipynb`.
-2. Exécuter `Notebook/Step 0/0_2_Load_osm_features.ipynb`.
+2. Exécuter `Notebook/Step 0/0_2_Load_osm_features_walk.ipynb`, puis `Notebook/Step 0/0_2_Load_osm_features_bike.ipynb`. Les deux écrivent dans le même `osm_attributes.gpkg` ; le notebook vélo ne remplace que les couches listées dans `ONLY_LAYERS`.
 3. Exécuter les notebooks de `Notebook/Step 1/`.
 4. Exécuter les notebooks de `Notebook/Step 2/`, en distinguant si nécessaire les traitements marche et vélo.
 5. Exécuter les notebooks de `Notebook/Step 3/` pour calculer, agréger et cartographier les indices.

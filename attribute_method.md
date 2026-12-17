@@ -13,8 +13,8 @@ Les hypotheses de score, d'agregation, de buffer et de sens d'impact doivent etr
 Sources locales utilisees :
 
 - `Notebook/Step 0/0_1_Load_osm_networks_and_nodes_bike_walk.ipynb` : construction des reseaux marche et velo, classification des liens, calcul de `conflit_md`.
-- `Notebook/Step 0/0_2_Load_osm_features.ipynb` : extraction des couches OSM attributaires.
-- `Notebook/Step 0/0_2_Load_osm_features_walk.ipynb` : ancienne version marche, utilisee comme reference pour certaines couches pietonnes.
+- `Notebook/Step 0/0_2_Load_osm_features_walk.ipynb` : extraction des couches OSM attributaires de la marche.
+- `Notebook/Step 0/0_2_Load_osm_features_bike.ipynb` : extraction des couches OSM propres au vélo (`ONLY_LAYERS`), dans le même GeoPackage.
 - `Notebook/Step 1/1_1_Prepare_features.ipynb` : connectivite locale et couche `vitesse_all_edges`.
 - `Notebook/Step 2/feature_to_network.py` : logique d'agregation des attributs sur les segments.
 - `Notebook/Step 2/2_1_Filter_features_bike.ipynb` et `Notebook/Step 2/2_1_Filter_features_walk.ipynb` : filtres et scores avant agregation.
