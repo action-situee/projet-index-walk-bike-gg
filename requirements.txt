@@ -71,6 +71,7 @@ networkx==3.4.2
 numba==0.61.0
 numpy==2.0.0
 openpyxl==3.1.5
+osmium==4.3.1
 osmnx==2.0.1
 packaging==24.2
 pandas==2.2.3

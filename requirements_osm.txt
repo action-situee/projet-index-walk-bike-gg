@@ -3,7 +3,7 @@
 #
 # Tested with Python 3.11.
 # Includes:
-# - OSM download/geocoding
+# - OSM download/geocoding (Overpass) or local .osm extracts (osmium)
 # - GeoDataFrame processing
 # - GeoJSON + Parquet export
 
@@ -12,6 +12,7 @@ geopandas==1.0.1
 geopy==2.4.1
 networkx==3.4.2
 numpy==2.0.0
+osmium==4.3.1
 osmnx==2.0.1
 pandas==2.2.3
 pyarrow==19.0.0

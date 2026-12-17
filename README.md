@@ -115,10 +115,34 @@ python -m pip install -r requirements.txt
 
 Pour un traitement limité à l'extraction OSM, `requirements_osm.txt` peut suffire.
 
+## Extrait OSM local
+
+Par défaut, les notebooks de `Notebook/Step 0/` lisent OpenStreetMap depuis des fichiers locaux plutôt que depuis l'API Overpass. Le choix se fait dans `Notebook/Step 0/osm_source.py` :
+
+- `OSM_SOURCE = "local"` : lecture de `Data/input/osm_raw/network.osm` (0_1) et `full.osm` (0_2) ;
+- `OSM_SOURCE = "overpass"` : téléchargement via l'API, comme avant.
+
+Les deux fichiers se préparent une fois à partir de l'extrait OSM du Grand Genève `Data/input/osm_raw/source.osm.pbf` :
+
+```bash
+cd "Notebook/Step 0"
+python prepare_osm_local.py
+```
+
+Le script produit :
+
+- `full.osm` : tout le fichier en XML, sans les relations qu'OSMnx ne sait pas lire ;
+- `network.osm` : ways `highway=*` / `public_transport=*` avec leurs nœuds, et nœuds de traversées, feux, barrières, modérateurs de trafic et arrêts.
+
+Pour partir d'un extrait plus large (par exemple Geofabrik), `--extract-from fichier.osm.pbf` le découpe d'abord au périmètre du Grand Genève (`AGGLO_PERIMETRE_AVEC_LAC`), avec une marge de 500 m. Cette option demande l'outil `osmium` en ligne de commande (`brew install osmium-tool`). Après une mise à jour du `.osm.pbf`, relancer avec `--force`.
+
+La lecture locale prend environ 30 s par requête sur l'extrait réseau et 1 à 2 min sur l'extrait complet, mais elle ne dépend plus de la disponibilité d'Overpass et donne des résultats reproductibles pour une date d'extrait donnée.
+
 ## Ordre d'exécution
 
 L'ordre logique est le suivant :
 
+0. Préparer les extraits OSM locaux (voir ci-dessus), si `OSM_SOURCE = "local"`.
 1. Exécuter `Notebook/Step 0/0_1_Load_osm_networks_and_nodes_bike_walk.ipynb`.
 2. Exécuter `Notebook/Step 0/0_2_Load_osm_features.ipynb`.
 3. Exécuter les notebooks de `Notebook/Step 1/`.
