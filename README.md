@@ -98,6 +98,7 @@ Les sources exactes, millésimes, droits d'usage et périmètres géographiques 
 - `attributes_common` : briques partagées par les modules d'attributs (lecture d'une source, rasters en points, couverture du sol, résultat par segment) ;
 - `index_compute` (`compute_index`) : indice par segment (3_1) : remplissage des NaN, doublons parallèles (vélo), régime urbain / non urbain (marche), histogrammes, normalisation, indices et sous-indices, masque RD hors agglo (marche), score hiérarchisé (vélo), exports ;
 - `index_aggregate` (`aggregate_index`) : agrégation de l'indice sur les unités spatiales de `territories.py` (3_2).
+- `weight_analysis` (`WeightAnalysis`, `analyse_weights`) : analyse du poids des attributs dans les classes et dans l'indice (4_1).
 
 `Notebook/Step 0/` construit les réseaux et extrait les attributs OSM, un notebook par réseau :
 
@@ -121,7 +122,10 @@ Les sources exactes, millésimes, droits d'usage et périmètres géographiques 
 - `3_1_bike_compute_index` : `bike_index` (poids `initial_weight`), `bike_index_unweighted`, sous-indices `Classe_*`, score hiérarchisé `bike_index_hierarchised` (socle + bonus, seuil `SOCLE_THRESHOLD`, rampe `SOCLE_DELTA`), doublons parallèles retirés. → `step-3/step3_index.*`, `step3_doublons_paralleles.gpkg`, histogrammes, `socle_histogramme.png`, `socle_km_par_seuil.csv` ;
 - `3_2_walk_aggregated_index`, `3_2_bike_aggregated_index` : moyenne pondérée par la longueur sur les GIREC, les secteurs infra-communaux GG et les carreaux de 200 m → `step-3/step3_aggregated_index_<unité>.gpkg` / `.parquet` (marche : couches `_urban` et `_non_urban` en plus).
 
-`Notebook/Step 4/` contient des analyses de terrain ou d'enquêtes, lorsque les données correspondantes sont disponibles.
+`Notebook/Step 4/` analyse les indices :
+
+- `4_1_walk_analyse_poids`, `4_1_bike_analyse_poids` : poids de chaque attribut dans sa classe et dans l'indice (distribution, contribution moyenne, décomposition de variance, covariances, déficit, Spearman, pondéré vs non pondéré ; vélo : classe socle). Même méthode pour les deux réseaux (`lib/weight_analysis.py`, détail dans `attribute_method.md`, section « Analyse des poids »). Marche : carreaux `_urban` et `_non_urban`, chacun avec les poids de son régime (segments en option) ; vélo : carreaux et segments. Le seuil du socle est relu dans `step-3/step3_parametres.json` (écrit par 3_1). → `step-4/analyse_poids/` (PNG par section et `analyse_poids_{network}.xlsx`) ;
+- `filed_work_analyses` : analyses de terrain ou d'enquêtes, lorsque les données correspondantes sont disponibles.
 
 `attribute_method.md` documente les attributs OSM et réseau déjà explicités. Ce document sert à comprendre les transformations réalisées avant l'interprétation des indices.
 
@@ -214,7 +218,7 @@ L'ordre logique est le suivant :
 3. Exécuter `Notebook/Step 1/1_0_walk.ipynb` puis `1_1_walk.ipynb`, et `1_0_bike.ipynb` puis `1_1_bike.ipynb`. Contrôle : `step-1/attributs/controle.csv` et `attributs_{network}.gpkg` dans QGIS.
 4. Exécuter `Notebook/Step 2/2_2_walk.ipynb` et `2_2_bike.ipynb`.
 5. Exécuter `Notebook/Step 3/3_1_walk_compute_index.ipynb` puis `3_2_walk_aggregated_index.ipynb`, et `3_1_bike_compute_index.ipynb` puis `3_2_bike_aggregated_index.ipynb`.
-6. Exécuter `Notebook/Step 4/` uniquement si les données de terrain correspondantes sont disponibles.
+6. Exécuter `Notebook/Step 4/4_1_walk_analyse_poids.ipynb` et `4_1_bike_analyse_poids.ipynb` (après 3_1 et 3_2) ; `filed_work_analyses.ipynb` uniquement si les données de terrain correspondantes sont disponibles.
 
 Les notebooks déjà branchés sur `config` ne dépendent plus du dossier depuis lequel ils sont lancés. Les autres utilisent encore des chemins relatifs (`../../Data`) et seront branchés au fil du refacto. En cas d'erreur de chemin, vérifier d'abord `config.INPUT_ROOT` (et `INDEX_INPUT_ROOT`) et la présence de `Data/input`.
 

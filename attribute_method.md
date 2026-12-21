@@ -701,6 +701,7 @@ Code : `lib/index_compute.py` (3_1) et `lib/index_aggregate.py` (3_2). Les param
 
 - `step3_index.parquet` / `.csv` : tous les segments (lus par 3_2), EPSG:4326.
 - `step3_index.gpkg` : couche `step3_index` (tous les segments). Marche : couches `step3_index_urban` et `step3_index_non_urban`, limitées aux segments du régime dont `walk_index` est défini (pas de NaN dans QGIS) ; chaque couche porte `walk_index`, `walk_index_unweighted`, les classes et `urbain`.
+- `step3_parametres.json` : paramètres du run (seuil et rampe du socle, agrégation, dilatation de la tache urbaine, nan_policy...) et colonnes de poids utilisées, relus par l'analyse des poids (4_1).
 
 ### Agrégation (3_2)
 
@@ -708,6 +709,17 @@ Code : `lib/index_compute.py` (3_1) et `lib/index_aggregate.py` (3_2). Les param
 - Chaque segment est découpé par les polygones qu'il intersecte (un segment à cheval sur une limite compte dans les deux, pour sa longueur dans chacun) ; poids = longueur du morceau dans le polygone.
 - Moyenne pondérée qui ignore les NaN au numérateur et au dénominateur, colonne par colonne : un polygone sans valeur pour une colonne reçoit NaN. Les colonnes 0/1 donnent une part de longueur (`urbain` : part de réseau urbain ; `rd_hors_agglo_masked` : part masquée). Les polygones sans indice sont retirés.
 - Marche : couches `<unité>_urban` et `<unité>_non_urban`, moyennes calculées sur les seuls segments du régime.
+
+## Analyse des poids (4_1)
+
+Même méthode pour les deux réseaux (`lib/weight_analysis.py`, reprise de l'analyse vélo). Une couche = un jeu d'unités et les colonnes de poids de son indice : marche, carreaux `_urban` (`urban_weight`, `class_weight_urban`) et `_non_urban` (`non_urban_weight`, `class_weight_non_urban`), segments du régime en option ; vélo, carreaux et segments (`initial_weight`, `class_weight`, `socle`).
+
+- Poids : Excel du réseau, attributs `include_in_index_<T> = True` présents dans la couche (même filtre que 3_1) ; poids vides lus comme 0.
+- NaN : même règle que 3_1 (`nan_policy = "ignore"`). Contribution c_a = w_a x_a / (somme des w des attributs présents de l'unité) ; un attribut NaN contribue 0. Seules les unités sans indice sont retirées.
+- Calibration : 3_1 min-maxe une somme pondérée, l'indice est donc affine de la moyenne pondérée reconstruite Ŷ. On estime Y ≈ α + β Ŷ par moindres carrés pour chaque cible (classes et indice) ; tableau de fidélité (r, α, β, R², MAE). Au segment R² ≈ 1 (arrondi à 4 décimales) ; au carreau l'écart vient de la moyenne par carreau de 3_2. Marche : au carreau, `walk_index` est moins bien reconstruit que les classes, car les segments du masque RD hors agglo ont un indice NaN mais leurs attributs entrent dans la moyenne du carreau.
+- Sections : 1 distribution (%0, %1, IQR, P5–P95, skew) ; 2 part du score moyen vs poids nominal ; 3 part de variance Cov(β c_a, Y)/Var(Y), résidu inclus (somme 100 %), et poids effectifs OLS ; 3 bis matrice β² Cov(c_a, c_b)/Var(Y) dans chaque classe (effet propre, covariance, résidu) ; 3 ter classes → indice (poids implicite d'une classe = somme des poids d'indice de ses attributs) ; 4 déficit w̃_a (1 − x_a), toutes unités et quartile inférieur de l'indice ; 5 Spearman attribut × score ; 6 indice pondéré vs `<index>_unweighted` (Spearman, changement de quintile, parts de variance à poids égaux) ; 8 (vélo) classe socle : composition, part des unités au-dessus du seuil T de `step3_parametres.json`, variance, lien avec `bike_index_hierarchised`, corrélations (reconstruction exacte seulement avec `socle_agg = "mean"`).
+- Alertes de la synthèse : quasi mort (poids > 0 et > 90 % d'unités à 0), sous-représenté (part du score moyen < 25 % du poids nominal), classe seulement / indice seulement, sens inverse (Spearman avec l'indice < −0,05).
+- Sorties : `step-4/analyse_poids/` (PNG de chaque section, mêmes noms que l'ancienne analyse vélo) et `analyse_poids_{network}.xlsx`.
 
 ## Points a consolider
 

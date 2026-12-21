@@ -13,13 +13,14 @@ Chaîne commune aux deux réseaux (dans cet ordre) :
 8. marche GG : masque RD hors agglo (indices à NaN) ;
 9. sous-indices par classe ;
 10. vélo : score hiérarchisé socle + bonus ;
-11. exports dans step-3.
+11. exports dans step-3, et step3_parametres.json (paramètres du run, relus en step 4).
 
 Point d'entrée : `compute_index(run, **params)` ; les paramètres de run sont dans la
 première cellule des notebooks 3_1. Les paramètres de méthode sont ci-dessous.
 """
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass, field
 
@@ -610,6 +611,23 @@ def export_index(run, gdf: gpd.GeoDataFrame) -> None:
             print(f"  couche step3_index_{regime} : {len(sub):,} segments")
 
 
+PARAMS_FILE = "step3_parametres.json"   # paramètres du run 3_1, relus par l'analyse des poids (step 4)
+
+
+def write_parameters(run, params: dict) -> None:
+    """step-3/step3_parametres.json : paramètres de compute_index et colonnes de poids utilisées."""
+    payload = {"network": run.network, "territory": run.territory,
+               "weight_columns": run.weight_columns, **params}
+    path = run.step_dir(3) / PARAMS_FILE
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False, default=list), encoding="utf-8")
+
+
+def read_parameters(run) -> dict:
+    """Paramètres du dernier run 3_1 ({} si step3_parametres.json n'existe pas)."""
+    path = run.step_dir(3, create=False) / PARAMS_FILE
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
 # =============================================================================
 # Orchestration
 # =============================================================================
@@ -729,6 +747,16 @@ def compute_index(run, *, max_missing_share=None, nan_policy="ignore",
         fig.savefig(out / "socle_histogramme.png", dpi=HIST_DPI, bbox_inches="tight")
         tab.to_csv(out / "socle_km_par_seuil.csv")
         res.figures["socle"], res.tables["socle_km_par_seuil"] = fig, tab
+
+    common = {"max_missing_share": max_missing_share, "nan_policy": nan_policy}
+    if walk:
+        params = {**common, "tache_urbaine_buffer_m": tache_urbaine_buffer_m,
+                  "rd_hors_agglo_mask_on": rd_hors_agglo_mask_on}
+    else:
+        params = {**common, "dedup_parallel": dedup_parallel, "hierarchised": hierarchised,
+                  "socle_threshold": socle_threshold, "socle_delta": socle_delta, "socle_agg": socle_agg,
+                  "bonus_minmax": bonus_minmax}
+    write_parameters(run, params)
 
     res.index = gdf
     if export:
