@@ -110,21 +110,21 @@ ATTRIBUTS_INFO_FILES = {
 }
 ATTRIBUTS_INFO_SHEET = "attributs_info"
 
-# Colonnes de poids attendues dans chaque Excel.
-# La pondération urbain / non urbain n'existe que pour la marche.
+# Colonnes de poids de chaque Excel, par rôle (lues par lib/index_compute.py en 3_1).
+# La pondération urbain / non urbain n'existe que pour la marche ; le vélo a en plus
+# la colonne `socle` (True / False) du score hiérarchisé.
 WEIGHT_COLUMNS = {
-    "walk": (
-        "weight_index",
-        "weight_index_urban",
-        "weight_index_non_urban",
-        "class_weight",
-        "class_weight_urban",
-        "class_weight_non_urban",
-    ),
-    "bike": (
-        "weight_index",
-        "class_weight",
-    ),
+    "walk": {
+        "index_urban": "urban_weight",
+        "index_non_urban": "non_urban_weight",
+        "class_urban": "class_weight_urban",
+        "class_non_urban": "class_weight_non_urban",
+    },
+    "bike": {
+        "index": "initial_weight",
+        "class": "class_weight",
+        "socle": "socle",
+    },
 }
 
 # Colonnes de l'Excel suffixées par le territoire (ex. how_GG, buffer_size_GE)
@@ -189,8 +189,8 @@ class Run:
         return ATTRIBUTS_INFO_DIR / ATTRIBUTS_INFO_FILES[self.network]
 
     @property
-    def weight_columns(self) -> tuple[str, ...]:
-        """Colonnes de poids de l'Excel du réseau (urbain / non urbain : marche seulement)."""
+    def weight_columns(self) -> dict[str, str]:
+        """Colonnes de poids de l'Excel du réseau, par rôle (urbain / non urbain : marche seulement)."""
         return WEIGHT_COLUMNS[self.network]
 
     def col(self, name: str) -> str:

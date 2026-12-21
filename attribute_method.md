@@ -668,6 +668,47 @@ Limites :
 - la severite ne tient pas compte des volumes pietons/velos, vitesses observees, largeur, visibilite, regulation ou priorites;
 - les conflits longitudinaux sont reduits au centroide de la superposition.
 
+## Calcul des indices (3_1, 3_2)
+
+Code : `lib/index_compute.py` (3_1) et `lib/index_aggregate.py` (3_2). Les paramètres du run sont dans la première cellule des notebooks `3_1_*_compute_index` et `3_2_*_aggregated_index`.
+
+### Préparation des attributs
+
+- Attributs retenus : `include_in_index_<T>` vrai. La colonne `<attribut>_<buffer_size_<T>>` de `step2_features` devient `<attribut>` ; un attribut absent arrête le calcul (relancer 1_1 et 2_2).
+- `part_attributs_manquants` : part des attributs NaN du segment avant remplissage (exportée). Avec `MAX_MISSING_SHARE`, les segments au-dessus du seuil ont tous leurs indices à NaN avant le min-max.
+- Remplissage selon `missing_value_strategy` : `zero_if_missing` (défaut), `median_if_missing`, `mean_if_missing`, `keep_nan` (NaN gardés, ignorés dans les moyennes).
+- Vélo, doublons parallèles : un segment non dédié (`infra_cyclable` < 0,5) dont au moins 80 % de la longueur est couverte par le rectangle (10 m de demi-largeur, extrémités plates) d'un segment parallèle (angle ≤ 30°) portant un aménagement dédié dessiné à part (`highway` cycleway, path, footway, pedestrian, track, bridleway) est retiré de l'indice. Les segments retirés sont dans `step3_doublons_paralleles.gpkg`.
+- Histogrammes (valeurs non nulles, avant clip, avec le clip de l'Excel en rouge) : planche `attributes_distributions_nonzero.png` et `individual_histogram_attribut/<attribut>.png` ; statistiques dans `attributes_statistics.csv`.
+- Normalisation : clip à `clip_<T>` (valeur non numérique ignorée), min-max sur [0, 1] par attribut, puis `1 - x` pour les attributs `defavorable`. Les attributs exportés dans `step3_index` sont ces valeurs normalisées (plus = mieux).
+
+### Indice par segment
+
+- Somme pondérée des attributs présents : avec `NAN_POLICY = "ignore"`, un attribut NaN ne compte pas pour le segment (moyenne pondérée sur les attributs présents, ramenée à la somme des poids). Un attribut de poids 0 n'entre pas.
+- Vélo : `bike_index` = somme pondérée par `initial_weight`, puis min-max sur [0, 1]. Sous-indices `Classe_<classe>` avec `class_weight`.
+- Marche, geoweighted : un segment est urbain (`urbain = 1`) si son milieu est dans la tache urbaine dilatée de `TACHE_URBAINE_BUFFER_M` (limite comprise). Son indice est la moyenne pondérée avec les poids de son régime (`urban_weight` ou `non_urban_weight`), divisés par leur somme, pour que le régime dont la somme des poids est la plus grande n'ait pas mécaniquement des scores plus hauts. Le min-max final est commun aux deux régimes (même échelle). Sous-indices `Classe_<classe>` : même méthode avec `class_weight_urban` / `class_weight_non_urban` ; une classe dont tous les poids d'un régime sont nuls est NaN dans ce régime.
+- Unweighted : `<index>_unweighted` et, pour la marche, `Classe_<classe>_unweighted`, tous les attributs à poids 1.
+- Marche, masque RD hors agglo (territories.py, `rd_hors_agglo`) : un segment dont au moins 80 % de la longueur est colinéaire (écart d'angle < 15°, à moins de 2 m) à une route départementale hors agglomération a `walk_index` et `walk_index_unweighted` à NaN (`rd_hors_agglo_masked`, `rd_hors_agglo_overlap_ratio`).
+- Poids effectifs (`poids_effectifs*.csv`) : poids nominal, écart-type et poids effectif (poids × écart-type) de chaque attribut, par régime pour la marche.
+
+### Score hiérarchisé (vélo)
+
+- `classe_socle` F : agrégation pondérée par `initial_weight` des attributs `socle = True` de l'Excel, NaN ignorés. `SOCLE_AGG` : `mean` (compensatoire), `median` (médiane pondérée), `geomean` (moyenne géométrique avec un plancher de 0,1, peu compensatoire).
+- `classe_bonus` B : moyenne pondérée des autres attributs, min-maxée sur [0, 1] si `BONUS_MINMAX`.
+- `bike_index_hierarchised` = F + gate · (1 − F) · B, sans min-max final (jamais > 1). gate vaut 0 sous `SOCLE_THRESHOLD − SOCLE_DELTA`, 1 au-dessus de `SOCLE_THRESHOLD + SOCLE_DELTA`, et monte linéairement entre les deux (marche franche au seuil si `SOCLE_DELTA = 0`).
+- `seuil_atteint` = 1 si F ≥ `SOCLE_THRESHOLD`. Contrôles : `socle_histogramme.png` (distribution de F et comparaison des deux indices, en km) et `socle_km_par_seuil.csv`.
+
+### Exports de 3_1
+
+- `step3_index.parquet` / `.csv` : tous les segments (lus par 3_2), EPSG:4326.
+- `step3_index.gpkg` : couche `step3_index` (tous les segments). Marche : couches `step3_index_urban` et `step3_index_non_urban`, limitées aux segments du régime dont `walk_index` est défini (pas de NaN dans QGIS) ; chaque couche porte `walk_index`, `walk_index_unweighted`, les classes et `urbain`.
+
+### Agrégation (3_2)
+
+- Unités : `aggregation_units` de territories.py (GG : GIREC, secteurs infra-communaux GG = GIREC à Genève, IRIS en France et communes vaudoises limités aux terres du périmètre, carreaux de 200 m).
+- Chaque segment est découpé par les polygones qu'il intersecte (un segment à cheval sur une limite compte dans les deux, pour sa longueur dans chacun) ; poids = longueur du morceau dans le polygone.
+- Moyenne pondérée qui ignore les NaN au numérateur et au dénominateur, colonne par colonne : un polygone sans valeur pour une colonne reçoit NaN. Les colonnes 0/1 donnent une part de longueur (`urbain` : part de réseau urbain ; `rd_hors_agglo_masked` : part masquée). Les polygones sans indice sont retirés.
+- Marche : couches `<unité>_urban` et `<unité>_non_urban`, moyennes calculées sur les seuls segments du régime.
+
 ## Points a consolider
 
 Les points suivants doivent etre verifies avant de considerer ce document comme complet :

@@ -23,8 +23,35 @@ TERRITORY_CONFIG: dict[str, dict] = {
         },
         # Schéma cyclable d'agglomération, fusionné avec OSM dans 0_1_bike (infra_cyclable)
         "cycling_schema": "network_agreg/AGGLO_SCHEMA_CYCLABLE.gpkg",
-        # Tache urbaine (vitesse de base 50 / 80 km/h en 1_1)
+        # Tache urbaine : vitesse de base 50 / 80 km/h (1_1) et régime urbain / non urbain de l'indice walk (3_1)
         "urban_footprint": "network_agreg/AGGLO_TACHE_URBAINE_2022.gpkg",
+        # Masque RD hors agglo de l'indice walk (3_1) : routes départementales françaises hors
+        # agglomération, dont les segments colinéaires sont mis à NaN dans l'indice
+        "rd_hors_agglo": [
+            {"name": "RD_01",
+             "routes": "network/datagouv/RD_01/limitation_vitesse.shp",
+             "agglo": "network/datagouv/RD_01_agglo/zone_agglo.shp"},
+            {"name": "RD_74",
+             "routes": "network/datagouv/RD_74/RRD74_Hierarchisation.shp",
+             "agglo": "network/datagouv/RD_74_agglo/rd en agglo haute savoie.shp"},
+        ],
+        # Unités d'agrégation de 3_2 : nom -> fichier et identifiant, ou "builder" (fonction de
+        # lib/index_aggregate.py qui construit la couche à partir de "contours")
+        "aggregation_units": {
+            "girec": {"path": "network_agreg/GEO_GIREC-SHP/GEO_GIREC.shp", "id": "OBJECTID"},
+            "gg_infra_communal": {"builder": "gg_infra_communal", "id": "unit_id"},
+            "carreau200": {"path": "network_agreg/AGGLO_CARREAU_200-SHP/AGGLO_CARREAU_200.shp", "id": "GRID_ID"},
+        },
+        # Contours lus par le builder gg_infra_communal (GIREC à Genève, IRIS en France, communes vaudoises)
+        "contours": {
+            "girec": "network_agreg/GEO_GIREC-SHP/GEO_GIREC.shp",
+            "iris": ("network_agreg/CONTOURS-IRIS-PE_3-0__GPKG_LAMB93_FXX_2025-01-01/CONTOURS-IRIS-PE/"
+                     "1_DONNEES_LIVRAISON_2025-09-00130/CONTOURS-IRIS-PE_3-0_GPKG_LAMB93_FXX-ED2025-01-01/"
+                     "contours-iris-pe.gpkg"),
+            "communes": "network_agreg/swissboundaries3d_2026-01_2056_5728/swissBOUNDARIES3D_1_5_TLM_HOHEITSGEBIET.shp",
+            "cantons": "network_agreg/swissboundaries3d_2026-01_2056_5728/swissBOUNDARIES3D_1_5_TLM_KANTONSGEBIET.shp",
+            "lac": "network_agreg/GEO_LAC_LEMAN-SHP/GEO_LAC_LEMAN.shp",
+        },
         # Communes utilisées seulement si l'AOI est géocodée au lieu d'être lue
         # dans le shapefile (AOI_MODE = "geocode" dans config.py)
         "places": [
@@ -49,6 +76,9 @@ TERRITORY_CONFIG: dict[str, dict] = {
         "cycling_schema": "network_agreg/AGGLO_SCHEMA_CYCLABLE.gpkg",
         # Même tache urbaine d'agglomération : à vérifier sur GE.
         "urban_footprint": "network_agreg/AGGLO_TACHE_URBAINE_2022.gpkg",
+        # Pas de masque RD (routes françaises) ni d'unités d'agrégation définies pour GE : à compléter.
+        "rd_hors_agglo": [],
+        "aggregation_units": {},
         # Pas de liste de communes : l'ancienne était une copie de celle de GG.
         "places": [],
     },
