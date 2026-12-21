@@ -11,15 +11,6 @@ from shapely.geometry.base import BaseGeometry
 
 from config import EXPORT_CRS
 
-# Paramètres
-DEFAULT_SAVE_FORMATS = ["csv"]   # save_attribute : formats si la colonne save_format de l'Excel est vide
-SAVE_SUBDIRS = {                 # sous-dossier de step-N par format
-    "parquet": "parquet_attributs",
-    "gpkg": "gpkg_attributs",
-    "csv": "csv_attributs",
-}
-
-
 # --- Géométries ----------------------------------------------------------------
 def clean_any_geom(geom):
     """Répare une géométrie invalide par buffer(0) ; garde l'originale si la réparation la vide."""
@@ -141,44 +132,3 @@ def export_layer_gpkg(gdf: gpd.GeoDataFrame | None, gpkg_path: Path, layer: str,
     if log is not None:
         log.append({"layer": layer, "source": source, "n": len(out), "exported": True})
     print(f"{layer}: {len(out):,} objets exportés ({source})")
-
-
-def save_attribute(gdf: gpd.GeoDataFrame, attribute: str, row, run, *, step: int = 2,
-                   enabled: bool = True, clean_geometries_first: bool = False) -> None:
-    """Enregistre une couche d'attribut filtrée dans step-N/<format>_attributs/<attribute>.<ext>.
-
-    Les formats viennent de la colonne `save_format` de l'Excel (liste séparée par des
-    virgules : parquet, gpkg, csv) ; DEFAULT_SAVE_FORMATS si elle est vide.
-    """
-    if clean_geometries_first:
-        gdf = gdf.copy()
-        gdf["geometry"] = gdf["geometry"].apply(
-            lambda geom: geom.buffer(0) if geom is not None and not geom.is_valid else geom
-        )
-        print("Geometries cleaned")
-    if not enabled:
-        print("Note : Save option is disabled.")
-        return
-
-    raw = str(row.get("save_format", "") or "")
-    formats = [f.strip().lower() for f in raw.split(",") if f.strip() and f.strip().lower() != "nan"]
-    formats = formats or list(DEFAULT_SAVE_FORMATS)
-    base = run.step_dir(step)
-
-    for fmt in formats:
-        key = "gpkg" if fmt == "geopackage" else fmt
-        try:
-            if key not in SAVE_SUBDIRS:
-                print(f"Warning: Unknown save format '{fmt}' for attribute {attribute}. Data saved as csv.")
-                key = "csv"
-            dirpath = base / SAVE_SUBDIRS[key]
-            dirpath.mkdir(parents=True, exist_ok=True)
-            if key == "parquet":
-                gdf.to_parquet(dirpath / f"{attribute}.parquet")
-            elif key == "gpkg":
-                gdf.to_file(dirpath / f"{attribute}.gpkg", driver="GPKG")
-            else:
-                gdf.to_csv(dirpath / f"{attribute}.csv", index=False)
-            print(f"Filtered data saved for attribute: {attribute} in format: {key}")
-        except Exception as e:
-            print(f"Error saving {attribute} as {fmt}: {e}")

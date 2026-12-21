@@ -196,7 +196,7 @@ WALK_LINE_LAYERS = {
     "chemin": {"queries": [({"highway": WALK_CHEMIN_HW}, LINE)],
                "keep_cols": ["highway", "tracktype", "surface"]},
     "eclairage": {"queries": [({"lit": TRUE}, LINE)], "keep_cols": ["lit"]},
-    # pente OSM indicative ; la pente fiable vient du MNT (Step 1, network_slope)
+    # pente OSM indicative ; la pente fiable vient du MNT (1_1, lib/attributes/pente.py)
     "topographie_osm": {"queries": [({"incline": TRUE}, LINE)], "keep_cols": ["incline"]},
 }
 

@@ -84,17 +84,18 @@ Les sources exactes, millésimes, droits d'usage et périmètres géographiques 
 `Notebook/lib/` contient toutes les fonctions du socle commun. Les notebooks n'en définissent aucune : ils les importent (`from lib import feature_to_network`). Chaque module regroupe ses paramètres de méthode (seuils, distances, poids) en tête de fichier, c'est là qu'on les modifie.
 
 - `io_utils`, `geo_utils`, `attributs_info` : lecture, export, CRS, géométries, lecture de l'Excel `attributs_info` ;
-- `feature_to_network`, `feature_rectangle`, `feature_query` : projection des attributs sur les segments ;
-- `network_slope`, `network_connectivity`, `crossing_filters` : pente, connectivité, traversées ;
-- `derived_attributes` : attributs dérivés (`traversees`, `coupure`) ;
-- `surface_classes`, `tram_interaction`, `conflit_md`, `eclairage_visibilite`, `lieu_reparation` : attributs spécifiques ;
+- `feature_to_network`, `feature_rectangle`, `feature_query` : méthodes `how` de projection des attributs sur les segments ;
 - `osm_source` : lecture OSM, extrait local ou Overpass (selon `config.OSM_SOURCE`) ;
 - `network_build` : partie commune de 0_1 (téléchargement des ways, découpage aux intersections, graphe, attributs des nœuds, exports) ;
 - `osm_classify_walk`, `osm_classify_bike` : règles propres à chaque réseau dans 0_1 (classes, proxies de trottoir, quais, typologie `infra_bike`, schéma cyclable, graphe orienté) ;
 - `osm_extract` : couches d'attributs OSM de 0_2 et leurs définitions (`layer_specs("walk" | "bike")`) ;
 - `network_segment` : découpage du réseau en segments de 50 m (1_0) ;
-- `prepare_features` : connectivité et pente par segment (1_1) ;
-- `speed` : vitesse motorisée par tronçon, règles marche et vélo (1_1).
+- `speed` : vitesse motorisée par tronçon (`step-1/vitesse_edges`), règles marche et vélo, lue par plusieurs attributs (vitesse, zone_apaisee, vitesse_motorisee) et par le score traversées ;
+- `ouvrages_osm` : ponts et tunnels OSM (cache par territoire), lus par la pente, interaction_tram et la coupure ;
+- `prepare_attributes` (`prepare_all`) : préparation de toutes les couches d'attributs d'un réseau (1_1), dans l'ordre des dépendances ;
+- `apply_attributes` (`apply_all`) : application des méthodes `how` aux segments et attributs dérivés (2_2) ;
+- **`attributes/`** : **un module par attribut**, nommé comme la colonne `attribute` de l'Excel (`amenite.py`, `interaction_tram.py`, `coupure.py`...). Il contient la méthode et tous ses paramètres en tête de fichier ; quand l'attribut existe pour les deux réseaux avec des règles différentes, les deux variantes sont dans le même fichier (`prepare_walk`, `prepare_bike` ; `prepare` si elles sont identiques). Attributs dérivés : `derive()`. Contrat détaillé dans `lib/attributes/__init__.py`. Un attribut de l'Excel sans module est lu tel quel ;
+- `attributes_common` : briques partagées par les modules d'attributs (lecture d'une source, rasters en points, couverture du sol, résultat par segment).
 
 `Notebook/Step 0/` construit les réseaux et extrait les attributs OSM, un notebook par réseau :
 
@@ -106,13 +107,11 @@ Les sources exactes, millésimes, droits d'usage et périmètres géographiques 
 `Notebook/Step 1/` prépare les segments et les attributs calculés sur le réseau, un notebook par réseau :
 
 - `1_0_walk`, `1_0_bike` : segments de 50 m → `step-1/step1_all_segments` ;
-- `1_1_walk`, `1_1_bike` : connectivité et pente → `step-2/<format>_attributs` (lus par 2_2), vitesse → `step-1/vitesse_edges`. La correction des ponts et tunnels sur la pente n'est active que pour le vélo (`CORRECT_STRUCTURES` en tête de `lib/network_slope.py`).
+- `1_1_walk`, `1_1_bike` : `prepare_all(run)` prépare **toutes** les couches d'attributs de l'Excel (méthode de chacun dans `lib/attributes/<attribut>.py`) (y compris connectivité, pente et vitesse par tronçon `step-1/vitesse_edges`) dans le format attendu par les méthodes `how` de 2_2 → `step-1/attributs/<attribut>.parquet`, `attributs_{network}.gpkg` (une couche par attribut, pour QGIS) et `controle.csv`. `only=[...]` ne refait que certains attributs. La correction des ponts et tunnels sur la pente n'est active que pour le vélo (`CORRECT_STRUCTURES` en tête de `lib/attributes/pente.py`).
 
-`Notebook/Step 2/` filtre et projette les attributs sur le réseau :
+`Notebook/Step 2/` applique les attributs aux segments, un notebook par réseau :
 
-- filtrage des attributs pour le vélo ;
-- filtrage des attributs pour la marche ;
-- traitement et agrégation des features vers les segments.
+- `2_2_walk`, `2_2_bike` : `apply_all(run)` lit les couches de `step-1/attributs`, applique `filter_column` / `filter_values` et la méthode `how` de l'Excel, puis les attributs dérivés (traversées pour la marche, coupure pour le vélo) → `step-2/step2_features` (parquet et gpkg). Aucune préparation de données à cette étape (l'ancien 2_1 a disparu).
 
 `Notebook/Step 3/` calcule, agrège et cartographie les indices :
 
@@ -149,7 +148,14 @@ Data/
 
 `step-0` reçoit les graphes de réseau produits par `0_1` et le gpkg d'attributs OSM produit par `0_2`. Les segments découpés (`*_edges_segmented`) et le `graphml` ne sont plus écrits par défaut (aucune étape ne les lit) : `EXPORT_SEGMENTED` / `EXPORT_GRAPHML` en tête de `lib/network_build.py`.
 
-Les fichiers d'attributs : un Excel par réseau, `Data/input/attributs/attributs_info_walk.xlsx` et `attributs_info_bike.xlsx` (feuille `attributs_info`). Colonnes de poids : `weight_index` et `class_weight` pour les deux réseaux ; la marche a en plus `weight_index_urban`, `weight_index_non_urban`, `class_weight_urban` et `class_weight_non_urban` (pondération urbain / non urbain). Chaque Excel contient aussi les colonnes suffixées par le territoire (`source_path_GG`, `file_name_GG`, `include_in_index_GG`, `compute_step2_GG`, `how_GG`, `buffer_size_GG`, `extend_m_GG`, `clip_GG`).
+Les fichiers d'attributs : un Excel par réseau, `Data/input/attributs/attributs_info_walk.xlsx` et `attributs_info_bike.xlsx` (feuille `attributs_info`). Colonnes de poids : `weight_index` et `class_weight` pour les deux réseaux ; la marche a en plus `weight_index_urban`, `weight_index_non_urban`, `class_weight_urban` et `class_weight_non_urban` (pondération urbain / non urbain). Chaque Excel contient aussi les colonnes suffixées par le territoire (`source_path_GG`, `file_name_GG`, `include_in_index_GG`, `compute_step2_GG`, `how_GG`, `buffer_size_GG`, `extend_m_GG`, `clip_GG`, `value_column_GG`, `geometry_type_GG`).
+
+Les Excel sont lus dans `Data/input/attributs` **de ce dépôt** (`config.ATTRIBUTS_INFO_DIR`), même quand `INDEX_INPUT_ROOT` pointe vers les données d'un autre dépôt. Sources d'un attribut (`source_path_<T>` / `file_name_<T>`) :
+
+- plusieurs fichiers : séparés par « ; » (ex. `density_all.tif;density_all_bike.tif`), dans l'ordre attendu par la méthode de l'attribut ; un seul dossier vaut pour tous les fichiers, sinon un dossier par fichier ;
+- `step-0`, `step-1`... dans `source_path` : sortie de ce dépôt pour le réseau courant (`Data/output/{network}/{T}/step-N`), ex. `step-0` + `osm_attributes.gpkg`, `step-1` + `vitesse_edges.parquet` ; toute autre valeur est relative à `INPUT_ROOT`.
+
+La colonne `save_format` n'est plus lue.
 
 La liste exhaustive des données d'entrée, leur origine, leur millésime, leur statut de diffusion et les restrictions d'usage restent à documenter. [À COMPLÉTER]
 
@@ -203,8 +209,8 @@ L'ordre logique est le suivant :
 1. Exécuter `Notebook/Step 0/0_1_walk.ipynb` et `0_1_bike.ipynb` (indépendants).
 2. Exécuter `Notebook/Step 0/0_2_walk.ipynb` et `0_2_bike.ipynb` : chacun lit le graphe de son réseau (étape 1) et écrit son propre `osm_attributes.gpkg`.
    Contrôle : `python tools/compare_step0.py` compare les sorties avec celles de `projet_pieton_gg`.
-3. Exécuter `Notebook/Step 1/1_0_walk.ipynb` puis `1_1_walk.ipynb`, et `1_0_bike.ipynb` puis `1_1_bike.ipynb`.
-4. Exécuter les notebooks de `Notebook/Step 2/`, en distinguant si nécessaire les traitements marche et vélo.
+3. Exécuter `Notebook/Step 1/1_0_walk.ipynb` puis `1_1_walk.ipynb`, et `1_0_bike.ipynb` puis `1_1_bike.ipynb`. Contrôle : `step-1/attributs/controle.csv` et `attributs_{network}.gpkg` dans QGIS.
+4. Exécuter `Notebook/Step 2/2_2_walk.ipynb` et `2_2_bike.ipynb`.
 5. Exécuter les notebooks de `Notebook/Step 3/` pour calculer, agréger et cartographier les indices.
 6. Exécuter `Notebook/Step 4/` uniquement si les données de terrain correspondantes sont disponibles.
 

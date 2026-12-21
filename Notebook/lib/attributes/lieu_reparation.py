@@ -23,6 +23,9 @@ PORTEE_M = 1000.0
 DECROISSANCE = "lineaire"          # "lineaire" | "exponentiel"
 TAU_M = PORTEE_M / 3               # exponentiel : f(TAU) = 0,37 ; f(PORTEE) = 0,05
 POIDS = {"magasin": 1.0, "borne": 1.0}
+# Couches du gpkg OSM de step-0 (file_name de l'Excel)
+LAYER_MAGASINS = "service_velo"
+LAYER_BORNES = "borne_reparation"
 
 
 def load_lieux(gpkg_path: str, layer_magasins: str = "service_velo",
@@ -73,3 +76,16 @@ def compute_lieu_reparation(segments: gpd.GeoDataFrame, lieux: gpd.GeoDataFrame,
         print(f"Score > 0 : {int((s > 0).sum()):,} segments ({L[s > 0].sum() / L.sum():.1%} des km) ; "
               f"moyenne parmi eux {s[s > 0].mean():.2f}")
     return out
+
+
+# =============================================================================
+# Préparation (1_1)
+# =============================================================================
+
+DEPENDS = ["segments"]
+
+
+def prepare_bike(run, row, ctx) -> gpd.GeoDataFrame:
+    from lib import attributes_common as ac
+    lieux = load_lieux(str(ac.require(ctx.files[0])), LAYER_MAGASINS, LAYER_BORNES)
+    return ac.on_segments(ctx, compute_lieu_reparation(ctx.segments, lieux))

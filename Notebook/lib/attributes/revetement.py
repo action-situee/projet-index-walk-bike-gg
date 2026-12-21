@@ -1,6 +1,8 @@
-# surface_classes.py
+# revetement.py
 """
-Classification du revêtement en 5 classes pour l'attribut vélo `revetement`.
+Attribut vélo `revetement` : classification du revêtement des segments en 5 classes.
+Lit les segments (1_0) et l'extrait OSM "network" du territoire (tracktype) ; pas de fichier
+dans l'Excel.
 
 Règle par segment, dans cet ordre (le premier tag présent l'emporte) :
   1. tag OSM `surface` explicite ;
@@ -111,7 +113,8 @@ def load_osm_tracktype(osm_path: str, cache_path: str | None = None, force: bool
         if len(pts) >= 2:
             recs.append({"osm_id": osm_id, "highway_osm": hw, "tracktype": tt, "surface_osm": surf})
             geoms.append(LineString(pts))
-    gdf = gpd.GeoDataFrame(recs, geometry=geoms, crs="EPSG:4326")
+    gdf = gpd.GeoDataFrame(pd.DataFrame(recs, columns=["osm_id", "highway_osm", "tracktype", "surface_osm"]),
+                           geometry=geoms, crs="EPSG:4326")   # colonnes gardées même sans aucun way
     print(f"tracktype extrait : {len(gdf):,} ways")
     if cache_path:
         os.makedirs(os.path.dirname(cache_path), exist_ok=True)
@@ -146,4 +149,23 @@ def classify_surface(highway: pd.Series, surface: pd.Series, tracktype: pd.Serie
         "revetement_score": classe.map(CLASSE_SCORE).astype(float),
         "revetement_source": source,
     }, index=highway.index)
+    return out
+
+
+# =============================================================================
+# Préparation (1_1)
+# =============================================================================
+
+TRACKTYPE_CACHE = "osm_tracktype.parquet"     # dans run.cache_dir
+NO_SOURCE = True
+DEPENDS = ["segments"]
+
+
+def prepare_bike(run, row, ctx) -> gpd.GeoDataFrame:
+    from lib import attributes_common as ac
+    seg = ctx.segments
+    tt_ways = load_osm_tracktype(str(ac.require(run.osm_path("network"))), str(run.cache_dir / TRACKTYPE_CACHE))
+    tracktype = attach_tracktype(seg, tt_ways, match_buffer_m=MATCH_BUFFER_M, crs=OPERATION_CRS)
+    out = ac.on_segments(ctx, classify_surface(seg["highway"], seg["surface"], tracktype))
+    out["filtered"] = out["revetement_score"].notna().astype(int)
     return out

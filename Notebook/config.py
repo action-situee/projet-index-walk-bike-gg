@@ -99,9 +99,11 @@ INPUT_ROOT = Path(os.environ.get("INDEX_INPUT_ROOT", REPO_ROOT / "Data" / "input
 OUTPUT_ROOT = Path(os.environ.get("INDEX_OUTPUT_ROOT", REPO_ROOT / "Data" / "output")).expanduser().resolve()
 
 # ---------------------------------------------------------------------------
-# Excel attributs_info (un fichier par réseau, dans Data/input/attributs)
+# Excel attributs_info (un fichier par réseau, dans Data/input/attributs DE CE DÉPÔT)
 # ---------------------------------------------------------------------------
-ATTRIBUTS_INFO_DIR = "attributs"
+# Les Excel décrivent l'indice du clone : ils sont lus dans le dépôt, jamais dans
+# INPUT_ROOT (qui peut pointer vers les données d'un autre dépôt).
+ATTRIBUTS_INFO_DIR = REPO_ROOT / "Data" / "input" / "attributs"
 ATTRIBUTS_INFO_FILES = {
     "walk": "attributs_info_walk.xlsx",
     "bike": "attributs_info_bike.xlsx",
@@ -135,6 +137,9 @@ TERRITORY_COLUMNS = (
     "buffer_size",
     "extend_m",
     "clip",
+    "value_column",
+    "geometry_type",
+    "merge_rule",
 )
 
 
@@ -181,7 +186,7 @@ class Run:
 
     @property
     def attributs_info_path(self) -> Path:
-        return self.input_path(ATTRIBUTS_INFO_DIR, ATTRIBUTS_INFO_FILES[self.network])
+        return ATTRIBUTS_INFO_DIR / ATTRIBUTS_INFO_FILES[self.network]
 
     @property
     def weight_columns(self) -> tuple[str, ...]:
@@ -205,6 +210,13 @@ class Run:
         path = self.output_dir / f"step-{step}"
         if create:
             path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def attributes_dir(self) -> Path:
+        """step-1/attributs : couches d'attributs préparées par 1_1, lues par 2_2."""
+        path = self.step_dir(1) / "attributs"
+        path.mkdir(parents=True, exist_ok=True)
         return path
 
     @property

@@ -1,10 +1,11 @@
-# crossing_filters.py
+# n_traversees.py
 """
-Chargement et filtrage des nœuds de traversée OSM (walk_crossing_nodes.parquet).
+Attribut marche `n_traversees` (comptage des traversées retenues, compute_step2) : chargement et
+filtrage des nœuds de traversée OSM (step-0/crossing_nodes.parquet).
 
 Partagé par :
-- 2_1_Filter_features_walk  : produit les couches n_traversees / n_traversees_feux
-- 1_1_Prepare_features      : cellule de contrôle (rectangles exportés pour QGIS)
+- n_traversees.py / n_traversees_feux.py : couches de 1_1 (filtered = retenue / retenue à feux)
+- tools/control_traversees.py : contrôle (rectangles exportés pour QGIS)
 
 Les règles de sélection (CROSSING_VALUES_KEPT, SIGNAL_RULES) sont définies ICI
 et nulle part ailleurs, pour que le contrôle et la chaîne de production
@@ -99,3 +100,21 @@ def filter_crossings(
     if drop:
         out = out.loc[kept]
     return out
+
+
+# =============================================================================
+# Préparation (1_1)
+# =============================================================================
+
+def kept_crossings(ctx) -> gpd.GeoDataFrame:
+    """Toutes les traversées du fichier de l'Excel, colonnes crossing_kept et is_signal."""
+    from config import OPERATION_CRS
+    from lib import attributes_common as ac
+    gdf = filter_crossings(load_crossings(str(ac.require(ctx.files[0])), OPERATION_CRS), drop=False)
+    return gdf[gdf.geometry.notna()].copy()
+
+
+def prepare_walk(run, row, ctx) -> gpd.GeoDataFrame:
+    gdf = kept_crossings(ctx)
+    gdf["filtered"] = gdf["crossing_kept"].astype(int)
+    return gdf

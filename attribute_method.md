@@ -15,9 +15,8 @@ Sources locales utilisees :
 - `Notebook/Step 0/0_1_walk.ipynb`, `0_1_bike.ipynb` : construction des reseaux marche et velo, classification des liens (code dans `lib/network_build.py`, `lib/osm_classify_walk.py`, `lib/osm_classify_bike.py`).
 - `Notebook/Step 0/0_2_walk.ipynb`, `0_2_bike.ipynb` : extraction des couches OSM attributaires, un GeoPackage par reseau (definitions dans `lib/osm_extract.py`).
 - `Notebook/Step 1/1_0_walk.ipynb`, `1_0_bike.ipynb` : segments de 50 m.
-- `Notebook/Step 1/1_1_walk.ipynb`, `1_1_bike.ipynb` : connectivite locale, pente et couche `step-1/vitesse_edges` (code dans `lib/prepare_features.py`, `lib/speed.py`).
-- `Notebook/Step 2/feature_to_network.py` : logique d'agregation des attributs sur les segments.
-- `Notebook/Step 2/2_1_Filter_features_bike.ipynb` et `Notebook/Step 2/2_1_Filter_features_walk.ipynb` : filtres et scores avant agregation.
+- `Notebook/Step 1/1_1_walk.ipynb`, `1_1_bike.ipynb` : preparation de toutes les couches d'attributs, filtres et scores compris (`lib/prepare_attributes.py`, methode et parametres de chaque attribut dans `lib/attributes/<attribut>.py`), dont connectivite, pente et `step-1/vitesse_edges` (`lib/attributes/connectivite.py`, `lib/attributes/pente.py`, `lib/speed.py`).
+- `Notebook/Step 2/2_2_walk.ipynb`, `2_2_bike.ipynb` : application des methodes `how` aux segments (`lib/apply_attributes.py`, `lib/feature_to_network.py`, `lib/feature_rectangle.py`).
 - `Data/input/attributs/attributs_info_bike.xlsx` et `Data/input/attributs/attributs_info_walk.xlsx` : parametrage aval des attributs.
 
 ## Perimetre
@@ -52,7 +51,7 @@ Les agregations aval sur le reseau utilisent principalement `extract_buffer_feat
 - `area_ratio` : surface de polygones dans le buffer divisee par la surface du buffer, bornee entre 0 et 1.
 - `raster` : moyenne de points echantillonnes representant une source raster.
 
-Les champs `filtered` crees dans les notebooks Step 2 permettent de ne retenir que les objets pertinents pour l'attribut final. Les classeurs `attributs_info_*.xlsx` appliquent ensuite `filter_column = filtered` et `filter_values = 1` pour la plupart des attributs.
+Les champs `filtered` crees en 1_1 (`lib/attributes/<attribut>.py`) permettent de ne retenir que les objets pertinents pour l'attribut final. Les classeurs `attributs_info_*.xlsx` appliquent ensuite `filter_column = filtered` et `filter_values = 1` pour la plupart des attributs.
 
 ## Synthese des couches OSM directes
 
@@ -91,7 +90,7 @@ Les champs `filtered` crees dans les notebooks Step 2 permettent de ne retenir q
 | `bande` | ligne | `bike_edges_graph.geojson` | filtre `infra_bike=bande_cyclable` ou tags `cycleway=*lane/advisory/shared` | bike, `length_ratio` |
 | `vitesse` | ligne | `bike_edges_graph.geojson` ou OSM fallback | objets avec `maxspeed` | couche brute, distincte de `vitesse_all_edges` |
 | `vitesse_all_edges` | ligne | reseau prepare | `speed_kph` calcule par tags de vitesse puis fallback par type de voie | bike/walk, vitesse et zones apaisees |
-| `zone_apaisee` | ligne | `vitesse_all_edges` | filtre `5 < speed_kph < 30` dans les notebooks Step 2 | bike/walk, favorable |
+| `zone_apaisee` | ligne | `step-1/vitesse_edges` | filtre `5 < speed_kph < 30` en 1_1 (`lib/attributes/zone_apaisee.py`) | bike/walk, favorable |
 | `vitesse_motorisee` | ligne | `vitesse_all_edges` | filtre `speed_kph > 25` | bike, defavorable |
 | `zone_pietonne` | ligne | `vitesse_all_edges` pour GG | filtre actuel `5 < speed_kph < 30`; en version GE, source SITG zone pietonne | walk, favorable |
 | `connectivite` | ligne | segment de reseau | `conn_branching_in_buffer` dans un buffer local | bike/walk, favorable |
@@ -610,7 +609,7 @@ Source : reseau segmente prepare.
 
 Calcul : `compute_connectivity_metrics` calcule les degres de noeuds du graphe et des indicateurs locaux dans un buffer.
 
-Dans `1_1_walk.ipynb` / `1_1_bike.ipynb` (`lib/network_connectivity.py`), le calcul observe utilise :
+Dans `1_1_walk.ipynb` / `1_1_bike.ipynb` (`lib/attributes/connectivite.py`), le calcul observe utilise :
 
 - buffer : 35 m;
 - graphe non oriente;

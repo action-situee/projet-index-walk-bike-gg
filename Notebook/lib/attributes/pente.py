@@ -1,5 +1,13 @@
-import os
-import xml.etree.ElementTree as ET
+# pente.py
+"""Attribut `pente` (marche et vélo) : pente par segment depuis le MNT de l'Excel.
+
+Altitude MNT aux extrémités de chaque segment, pente lissée sur le voisinage topologique
+(SMOOTH_SIGMA, SMOOTH_HOPS). Vélo : altitudes des nœuds sur pont / tunnel OSM remplacées
+par une interpolation entre culées (CORRECT_STRUCTURES ; ouvrages lus dans lib/ouvrages_osm.py).
+"""
+from __future__ import annotations
+
+from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
@@ -14,18 +22,16 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import spsolve
 from scipy.sparse.csgraph import connected_components
 
+from config import OPERATION_CRS
+
 # Paramètres (valeurs utilisées en 1_1)
 SMOOTH_SIGMA = 1.0              # lissage gaussien de la pente sur le voisinage topologique
 SMOOTH_HOPS = 2                 # voisins topologiques pris dans le lissage de la pente
 # Correction des ponts et tunnels (altitude interpolée au lieu du MNT), par réseau
 CORRECT_STRUCTURES = {"bike": True, "walk": False}
-STRUCTURES_CACHE = "osm_ouvrages_ponts_tunnels.parquet"   # dans run.cache_dir, partagé avec la coupure
 STRUCTURE_BUFFER_M = 1.5        # distance max nœud -> pont / tunnel OSM
 STRUCTURE_MAX_ANGLE_DEG = 15.0  # angle max entre l'arête et l'ouvrage
 STRUCTURE_TANGENT_M = 2.0       # longueur de la tangente pour mesurer l'angle
-# Valeurs de bridge=* / tunnel=* exclues : ouvrages au niveau du sol, où le MNT est déjà juste
-BRIDGE_EXCLUDE = {"no", "boardwalk", "low_water_crossing"}
-TUNNEL_EXCLUDE = {"no", "building_passage", "culvert", "avalanche_protector", "covered", "colonnade"}
 
 
 def _as_linestring(geom):
@@ -144,91 +150,6 @@ def _gaussian_topology_smoothing(values: pd.Series, segment_nodes: pd.DataFrame,
 # voisins (« ancres »). Sur une chaîne simple, c'est exactement une interpolation
 # linéaire selon la longueur cumulée entre les deux culées / portails.
 # ---------------------------------------------------------------------------
-
-def _structure_kind(tags: dict):
-    """'pont', 'tunnel' ou None pour un way OSM (seulement les highway=*)."""
-    if "highway" not in tags:
-        return None
-    bridge = tags.get("bridge")
-    tunnel = tags.get("tunnel")
-    if bridge is not None and bridge not in BRIDGE_EXCLUDE:
-        return "pont"
-    if tunnel is not None and tunnel not in TUNNEL_EXCLUDE:
-        return "tunnel"
-    return None
-
-
-def load_osm_structures(osm_path: str, cache_path: str | None = None, *, force: bool = False,
-                        verbose: bool = True) -> gpd.GeoDataFrame:
-    """
-    Extrait du fichier .osm (XML) les ways highway=* portant bridge=* ou tunnel=*.
-    Deux passes en streaming (ways puis nœuds) pour tenir en mémoire.
-    Résultat mis en cache (parquet) si cache_path est donné.
-    Colonnes : osm_id, ouvrage ('pont'|'tunnel'), valeur (tag), highway, layer, name, geometry (EPSG:4326).
-    """
-    if cache_path is not None and not force and os.path.exists(cache_path):
-        gdf = gpd.read_parquet(cache_path)
-        if verbose:
-            print(f"Ouvrages OSM lus depuis le cache : {cache_path} ({len(gdf):,} ways)")
-        return gdf
-
-    # Passe 1 : ways ponts / tunnels et liste des nœuds nécessaires
-    ways, needed = [], set()
-    context = ET.iterparse(osm_path, events=("start", "end"))
-    _, root = next(context)
-    for event, elem in context:
-        if event != "end":
-            continue
-        if elem.tag == "way":
-            tags = {t.get("k"): t.get("v") for t in elem.findall("tag")}
-            kind = _structure_kind(tags)
-            if kind is not None:
-                refs = [int(nd.get("ref")) for nd in elem.findall("nd")]
-                if len(refs) >= 2:
-                    ways.append((int(elem.get("id")), kind,
-                                 tags.get("bridge") if kind == "pont" else tags.get("tunnel"),
-                                 tags.get("highway"), tags.get("layer"), tags.get("name"), refs))
-                    needed.update(refs)
-            root.clear()
-        elif elem.tag in ("node", "relation"):
-            root.clear()
-
-    # Passe 2 : coordonnées des nœuds utiles (les nœuds précèdent les ways dans un .osm)
-    coords = {}
-    context = ET.iterparse(osm_path, events=("start", "end"))
-    _, root = next(context)
-    for event, elem in context:
-        if event == "start":
-            if elem.tag == "way":
-                break
-            continue
-        if elem.tag == "node":
-            node_id = int(elem.get("id"))
-            if node_id in needed:
-                coords[node_id] = (float(elem.get("lon")), float(elem.get("lat")))
-            root.clear()
-
-    records, geoms = [], []
-    for osm_id, kind, value, highway, layer, name, refs in ways:
-        pts = [coords[r] for r in refs if r in coords]
-        if len(pts) < 2:
-            continue
-        records.append({"osm_id": osm_id, "ouvrage": kind, "valeur": value,
-                        "highway": highway, "layer": layer, "name": name})
-        geoms.append(LineString(pts))
-    cols = ["osm_id", "ouvrage", "valeur", "highway", "layer", "name"]
-    gdf = gpd.GeoDataFrame(pd.DataFrame(records, columns=cols), geometry=geoms, crs="EPSG:4326")
-
-    if verbose:
-        print(f"Ouvrages OSM extraits : {len(gdf):,} ways "
-              f"({gdf['ouvrage'].value_counts().to_dict()})")
-    if cache_path is not None:
-        os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
-        gdf.to_parquet(cache_path)
-        if verbose:
-            print(f"Cache écrit : {cache_path}")
-    return gdf
-
 
 def _flag_nodes_on_structures(node_xy: np.ndarray, structures_metric: gpd.GeoDataFrame,
                               buffer_m: float, seg_geoms=None, ui=None, vi=None,
@@ -553,6 +474,26 @@ def compute_segment_slope(
         ]]
     return gdf
 
-def load_run_structures(run, *, force: bool = False) -> gpd.GeoDataFrame:
-    """Ponts / tunnels OSM de l'extrait "network" du territoire, avec cache dans run.cache_dir."""
-    return load_osm_structures(str(run.osm_path("network")), str(run.cache_dir / STRUCTURES_CACHE), force=force)
+
+# ---------------------------------------------------------------------------
+# Préparation (1_1)
+# ---------------------------------------------------------------------------
+COLUMNS = ["segment_id", "geometry", "pente", "pente_brute", "elev_start_m", "elev_end_m",
+           "elev_delta_m", "slope_pct_signed", "slope_pct_abs", "slope_pct_abs_smoothed",
+           "elev_start_mnt_m", "elev_end_mnt_m", "ouvrage", "elev_interpolee", "filtered"]
+DEPENDS = {"walk": ["segments"], "bike": ["segments", "ouvrages_osm"]}
+
+
+def prepare(run, row, ctx):
+    from lib import attributes_common as ac
+    raster_path = Path(ac.require(ctx.files[0]))
+    structures = ctx.get("ouvrages_osm") if CORRECT_STRUCTURES.get(run.network, False) else None
+    print(f"  MNT : {raster_path} · correction ponts / tunnels : {structures is not None}")
+    out = compute_segment_slope(ctx.segments, str(raster_path), crs_meter_epsg=OPERATION_CRS,
+                                length_col="length", structures=structures)
+    out["pente"] = out["slope_pct_abs_smoothed"]
+    out["pente_brute"] = out["slope_pct_abs"]
+    out["filtered"] = out["pente"].notna().astype(int)
+    print(out["pente"].describe().to_string())
+    out = out.to_crs(OPERATION_CRS)
+    return out[[c for c in COLUMNS if c in out.columns]]

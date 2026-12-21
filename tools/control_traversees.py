@@ -3,8 +3,8 @@
 
 Recalcule, avec l'implémentation de référence (sjoin "within"), les comptages que la
 boucle V3 de 2_2 produit avec how="count_rectangle", puis le score dérivé : mêmes règles
-de sélection (crossing_filters), même rectangle (feature_to_network.segment_rectangles),
-même score (derived_attributes.crossing_score_table). Marche seulement : le vélo utilise
+de sélection (lib/attributes/n_traversees.py), même rectangle (feature_to_network.segment_rectangles),
+même score (lib/attributes/traversees.py, crossing_score_table). Marche seulement : le vélo utilise
 la coupure.
 
 Entrées : step-1/step1_all_segments, step-1/vitesse_edges, step-0/crossing_nodes,
@@ -28,8 +28,8 @@ import pandas as pd
 import config
 from config import OPERATION_CRS
 from lib import attributs_info
-from lib.crossing_filters import filter_crossings, load_crossings
-from lib.derived_attributes import crossing_score_table
+from lib.attributes.n_traversees import filter_crossings, load_crossings
+from lib.attributes.traversees import crossing_score_table
 from lib.feature_to_network import segment_rectangles
 from lib.network_segment import load_segments
 from lib.speed import load_speed

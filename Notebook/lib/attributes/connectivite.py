@@ -1,8 +1,14 @@
+# connectivite.py
+"""Attribut `connectivite` (marche et vélo) : indicateurs de connectivité locale par segment,
+calculés sur le réseau segmenté (pas de source dans l'Excel). Paramètres ci-dessous."""
+from __future__ import annotations
+
 import geopandas as gpd
-import pandas as pd
-import numpy as np
 import networkx as nx
+import pandas as pd
 from shapely.geometry import Point, box
+
+from config import OPERATION_CRS
 
 # Paramètres (valeurs utilisées en 1_1)
 BUFFER_M = 35                               # rayon autour du segment pour les indicateurs
@@ -181,3 +187,17 @@ def compute_connectivity_metrics(
         return gdf[original_cols + ["conn_index_score"]]
 
     return gdf
+
+# ---------------------------------------------------------------------------
+# Préparation (1_1)
+# ---------------------------------------------------------------------------
+COLUMNS = ["segment_id", "geometry", "conn_branching_in_buffer", "conn_index_score", "filtered"]
+NO_SOURCE = True
+DEPENDS = ["segments"]
+
+
+def prepare(run, row, ctx):
+    seg = add_uv_columns(ctx.segments.set_geometry("geometry"))
+    out = compute_connectivity_metrics(seg, crs_meter_epsg=OPERATION_CRS)
+    out["filtered"] = 1
+    return out.to_crs(OPERATION_CRS)[COLUMNS]

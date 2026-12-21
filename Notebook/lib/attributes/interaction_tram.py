@@ -1,4 +1,4 @@
-# tram_interaction.py
+# interaction_tram.py
 """
 Attribut vélo `interaction_tram` (classe sécurité, défavorable).
 
@@ -246,3 +246,22 @@ def compute_tram_interaction(segments: gpd.GeoDataFrame, tram: gpd.GeoDataFrame,
         "interaction_tram_angle_max": angle_max,
         "interaction_tram_score": score,
     }, index=segments.index)
+
+
+# =============================================================================
+# Préparation (1_1)
+# =============================================================================
+
+# Fichiers de l'Excel (file_name_<T>, séparés par « ; ») : rails, puis couches de site propre
+# (facultatives, réunies). Ponts et tunnels : cache partagé avec la pente (dépendance ouvrages_osm).
+DEPENDS = ["segments", "ouvrages_osm"]
+
+
+def prepare_bike(run, row, ctx) -> gpd.GeoDataFrame:
+    from lib import attributes_common as ac
+    tram = load_tram(str(ac.require(ctx.files[0])))
+    site_paths = [p for p in ctx.files[1:] if p.exists()]
+    for p in sorted(set(ctx.files[1:]) - set(site_paths)):
+        print(f"  ⚠️ site propre absent, ignoré : {p}")
+    site_propre = load_site_propre([str(p) for p in site_paths]) if site_paths else None
+    return ac.on_segments(ctx, compute_tram_interaction(ctx.segments, tram, ctx.get("ouvrages_osm"), site_propre))

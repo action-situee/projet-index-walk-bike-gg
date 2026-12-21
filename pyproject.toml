@@ -14,4 +14,4 @@ dependencies = []
 # Les modules du projet vivent dans Notebook/ : config, territories et le package lib.
 package-dir = { "" = "Notebook" }
 py-modules = ["config", "territories"]
-packages = ["lib"]
+packages = ["lib", "lib.attributes"]

@@ -194,3 +194,25 @@ def compute_conflit_md(segments: gpd.GeoDataFrame, walk_tif: str, bike_tif: str,
         vc = pd.Series(classe[est_partage]).value_counts()
         print("  classe majoritaire des segments partagés :", vc.to_dict())
     return out
+
+
+# =============================================================================
+# Préparation (1_1)
+# =============================================================================
+
+# Fichiers de l'Excel (file_name_<T>, séparés par « ; ») : densité marche ; densité vélo.
+DEPENDS = ["segments"]
+
+
+def prepare_bike(run, row, ctx) -> gpd.GeoDataFrame:
+    from lib import attributes_common as ac
+    if len(ctx.files) < 2:
+        raise ac.MissingSource(f"conflit_md : deux rasters attendus dans {run.col('file_name')} "
+                               "(densité marche ; densité vélo)")
+    walk_tif, bike_tif = (str(ac.require(p)) for p in ctx.files[:2])
+    return ac.on_segments(ctx, compute_conflit_md(ctx.segments, walk_tif, bike_tif, network="bike"))
+
+
+def prepare_walk(run, row, ctx):
+    from lib import attributes_common as ac
+    raise ac.NotReady("conflit_md marche : segments « partagés avec les vélos » à définir (décision en attente)")
