@@ -12,10 +12,10 @@ Les hypotheses de score, d'agregation, de buffer et de sens d'impact doivent etr
 
 Sources locales utilisees :
 
-- `Notebook/Step 0/0_1_Load_osm_networks_and_nodes_bike_walk.ipynb` : construction des reseaux marche et velo, classification des liens, calcul de `conflit_md`.
-- `Notebook/Step 0/0_2_Load_osm_features_walk.ipynb` : extraction des couches OSM attributaires de la marche.
-- `Notebook/Step 0/0_2_Load_osm_features_bike.ipynb` : extraction des couches OSM propres au vélo (`ONLY_LAYERS`), dans le même GeoPackage.
-- `Notebook/Step 1/1_1_Prepare_features.ipynb` : connectivite locale et couche `vitesse_all_edges`.
+- `Notebook/Step 0/0_1_walk.ipynb`, `0_1_bike.ipynb` : construction des reseaux marche et velo, classification des liens (code dans `lib/network_build.py`, `lib/osm_classify_walk.py`, `lib/osm_classify_bike.py`).
+- `Notebook/Step 0/0_2_walk.ipynb`, `0_2_bike.ipynb` : extraction des couches OSM attributaires, un GeoPackage par reseau (definitions dans `lib/osm_extract.py`).
+- `Notebook/Step 1/1_0_walk.ipynb`, `1_0_bike.ipynb` : segments de 50 m.
+- `Notebook/Step 1/1_1_walk.ipynb`, `1_1_bike.ipynb` : connectivite locale, pente et couche `step-1/vitesse_edges` (code dans `lib/prepare_features.py`, `lib/speed.py`).
 - `Notebook/Step 2/feature_to_network.py` : logique d'agregation des attributs sur les segments.
 - `Notebook/Step 2/2_1_Filter_features_bike.ipynb` et `Notebook/Step 2/2_1_Filter_features_walk.ipynb` : filtres et scores avant agregation.
 - `Data/input/attributs/attributs_info_bike.xlsx` et `Data/input/attributs/attributs_info_walk.xlsx` : parametrage aval des attributs.
@@ -488,7 +488,7 @@ Limites : les classes defavorables (`industrial`, `construction`, `railway`, etc
 
 ### Construction generale
 
-Le notebook `0_1_Load_osm_networks_and_nodes_bike_walk.ipynb` telecharge les ways OSM avec `highway=*` dans l'aire d'etude et les noeuds `highway=crossing`. Les ways sont ensuite classes pour construire un reseau marche et un reseau velo.
+Les notebooks `0_1_walk.ipynb` et `0_1_bike.ipynb` telechargent les ways OSM avec `highway=*` dans l'aire d'etude et les noeuds `highway=crossing`. Les ways sont ensuite classes pour construire un reseau marche et un reseau velo.
 
 Les operations de consolidation sont faites en `EPSG:2056` :
 
@@ -610,7 +610,7 @@ Source : reseau segmente prepare.
 
 Calcul : `compute_connectivity_metrics` calcule les degres de noeuds du graphe et des indicateurs locaux dans un buffer.
 
-Dans `1_1_Prepare_features.ipynb`, le calcul observe utilise :
+Dans `1_1_walk.ipynb` / `1_1_bike.ipynb` (`lib/network_connectivity.py`), le calcul observe utilise :
 
 - buffer : 35 m;
 - graphe non oriente;

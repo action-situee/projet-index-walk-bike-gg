@@ -4,8 +4,12 @@ import numpy as np
 import networkx as nx
 from shapely.geometry import Point, box
 
-# Paramètres
-BUFFER_M = 50   # rayon autour du segment pour les indicateurs de connectivité
+# Paramètres (valeurs utilisées en 1_1)
+BUFFER_M = 35                               # rayon autour du segment pour les indicateurs
+COMPUTE_BETWEENNESS = False                 # betweenness (lent)
+BETWEENNESS_K = None                        # échantillon de nœuds pour la betweenness (None = tous)
+MAIN_METRICS_ONLY = False                   # True : ne garder que les colonnes principales
+CONN_INDEX_METRIC = "conn_branching_in_buffer"   # métrique normalisée en conn_index_score
 
 
 def add_uv_columns(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -23,11 +27,11 @@ def add_uv_columns(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
 def compute_connectivity_metrics(
     segmented_net: gpd.GeoDataFrame,
     buffer_m: int = BUFFER_M,
-    compute_betweenness: bool = False,
-    betweenness_k: int | None = None,
+    compute_betweenness: bool = COMPUTE_BETWEENNESS,
+    betweenness_k: int | None = BETWEENNESS_K,
     crs_meter_epsg: int | None = None,
-    main_metrics_only: bool = False,
-    conn_index_metric: str = "conn_branching_in_buffer",
+    main_metrics_only: bool = MAIN_METRICS_ONLY,
+    conn_index_metric: str = CONN_INDEX_METRIC,
 ) -> gpd.GeoDataFrame:
     """
     Calcule des métriques de connectivité locale par segment et un

@@ -14,8 +14,12 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import spsolve
 from scipy.sparse.csgraph import connected_components
 
-# Paramètres
-SMOOTH_HOPS = 1                 # voisins topologiques pris dans le lissage de la pente
+# Paramètres (valeurs utilisées en 1_1)
+SMOOTH_SIGMA = 1.0              # lissage gaussien de la pente sur le voisinage topologique
+SMOOTH_HOPS = 2                 # voisins topologiques pris dans le lissage de la pente
+# Correction des ponts et tunnels (altitude interpolée au lieu du MNT), par réseau
+CORRECT_STRUCTURES = {"bike": True, "walk": False}
+STRUCTURES_CACHE = "osm_ouvrages_ponts_tunnels.parquet"   # dans run.cache_dir, partagé avec la coupure
 STRUCTURE_BUFFER_M = 1.5        # distance max nœud -> pont / tunnel OSM
 STRUCTURE_MAX_ANGLE_DEG = 15.0  # angle max entre l'arête et l'ouvrage
 STRUCTURE_TANGENT_M = 2.0       # longueur de la tangente pour mesurer l'angle
@@ -212,7 +216,8 @@ def load_osm_structures(osm_path: str, cache_path: str | None = None, *, force: 
         records.append({"osm_id": osm_id, "ouvrage": kind, "valeur": value,
                         "highway": highway, "layer": layer, "name": name})
         geoms.append(LineString(pts))
-    gdf = gpd.GeoDataFrame(records, geometry=geoms, crs="EPSG:4326")
+    cols = ["osm_id", "ouvrage", "valeur", "highway", "layer", "name"]
+    gdf = gpd.GeoDataFrame(pd.DataFrame(records, columns=cols), geometry=geoms, crs="EPSG:4326")
 
     if verbose:
         print(f"Ouvrages OSM extraits : {len(gdf):,} ways "
@@ -430,7 +435,7 @@ def compute_segment_slope(
     *,
     crs_meter_epsg: int | None = None,
     length_col: str | None = None,
-    smooth_sigma: float | None = None,
+    smooth_sigma: float | None = SMOOTH_SIGMA,
     smooth_hops: int = SMOOTH_HOPS,
     keep_original_cols: bool = True,
     structures: gpd.GeoDataFrame | None = None,
@@ -547,3 +552,7 @@ def compute_segment_slope(
             "elev_interpolee",
         ]]
     return gdf
+
+def load_run_structures(run, *, force: bool = False) -> gpd.GeoDataFrame:
+    """Ponts / tunnels OSM de l'extrait "network" du territoire, avec cache dans run.cache_dir."""
+    return load_osm_structures(str(run.osm_path("network")), str(run.cache_dir / STRUCTURES_CACHE), force=force)

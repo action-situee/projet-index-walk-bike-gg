@@ -44,7 +44,10 @@ Ce qui dépend du territoire (périmètre d'étude, extraits OSM, sources propre
 - `TERRITORY` : le territoire du dépôt ;
 - `INPUT_ROOT` / `OUTPUT_ROOT` : les racines des données d'entrée et de sortie ;
 - les CRS (`OPERATION_CRS = EPSG:2056`, `EXPORT_CRS = EPSG:4326`) ;
-- les chemins des Excel `attributs_info`.
+- les chemins des Excel `attributs_info` ;
+- pour l'étape 0 : la source OSM (`OSM_SOURCE = "local" | "overpass"`), le périmètre (`AOI_MODE = "shapefile" | "geocode"`) et les formats d'export (`EXPORT_FORMATS`, par défaut parquet, gpkg et geojson).
+
+Ce qui change d'un territoire à l'autre (périmètre, extraits OSM, schéma cyclable, communes) est dans `Notebook/territories.py`.
 
 Le réseau n'est pas un réglage : chaque notebook existe en version `_walk` et `_bike`, et sa première cellule fixe le réseau qui correspond à son nom :
 
@@ -59,15 +62,18 @@ Le notebook n'utilise ensuite que `run` :
 - `run.input_path("network_agreg", "...")` → un fichier d'entrée ;
 - `run.attributs_info_path` → l'Excel du réseau ;
 - `run.col("how")` → `how_GG`, la colonne de l'Excel propre au territoire ;
-- `run.aoi_path`, `run.osm_path("network")` → le périmètre et l'extrait OSM du territoire.
+- `run.aoi_path`, `run.osm_path("network")` → le périmètre et l'extrait OSM du territoire ;
+- `run.osm_attributes_path` → `Data/output/walk/GG/step-0/osm_attributes.gpkg`.
 
 ### Lire les entrées d'un autre dépôt
 
 `INPUT_ROOT` vaut par défaut `Data/input` du dépôt. On peut le faire pointer ailleurs avec une variable d'environnement, par exemple pour lire les données de `projet_pieton_gg` sans les copier :
 
 ```bash
-export INDEX_INPUT_ROOT="$HOME/Documents/GitHub/projet_pieton_gg/Data/input"
+cp .env.example .env    # puis adapter INDEX_INPUT_ROOT dans .env
 ```
+
+`config.py` lit le fichier `.env` de la racine du dépôt (non versionné) : le réglage vaut pour tous les notebooks et scripts, quel que soit le kernel. Une variable déjà définie dans l'environnement (`export INDEX_INPUT_ROOT=...`) l'emporte sur `.env`.
 
 `OUTPUT_ROOT` reste `Data/output` du dépôt (modifiable avec `INDEX_OUTPUT_ROOT`). `config.run()` refuse d'écrire dans le dossier `output` du dépôt dont on lit les entrées, pour ne pas écraser ses résultats de référence.
 
@@ -81,19 +87,26 @@ Les sources exactes, millésimes, droits d'usage et périmètres géographiques 
 - `feature_to_network`, `feature_rectangle`, `feature_query` : projection des attributs sur les segments ;
 - `network_slope`, `network_connectivity`, `crossing_filters` : pente, connectivité, traversées ;
 - `derived_attributes` : attributs dérivés (`traversees`, `coupure`) ;
-- `surface_classes`, `tram_interaction`, `conflit_md`, `eclairage_visibilite`, `lieu_reparation` : attributs spécifiques.
+- `surface_classes`, `tram_interaction`, `conflit_md`, `eclairage_visibilite`, `lieu_reparation` : attributs spécifiques ;
+- `osm_source` : lecture OSM, extrait local ou Overpass (selon `config.OSM_SOURCE`) ;
+- `network_build` : partie commune de 0_1 (téléchargement des ways, découpage aux intersections, graphe, attributs des nœuds, exports) ;
+- `osm_classify_walk`, `osm_classify_bike` : règles propres à chaque réseau dans 0_1 (classes, proxies de trottoir, quais, typologie `infra_bike`, schéma cyclable, graphe orienté) ;
+- `osm_extract` : couches d'attributs OSM de 0_2 et leurs définitions (`layer_specs("walk" | "bike")`) ;
+- `network_segment` : découpage du réseau en segments de 50 m (1_0) ;
+- `prepare_features` : connectivité et pente par segment (1_1) ;
+- `speed` : vitesse motorisée par tronçon, règles marche et vélo (1_1).
 
-`Notebook/Step 0/` contient les extractions initiales :
+`Notebook/Step 0/` construit les réseaux et extrait les attributs OSM, un notebook par réseau :
 
-- chargement et préparation des réseaux marche et vélo ;
-- extraction des attributs OSM ;
-- anciennes variantes séparées, conservées comme références de travail.
+- `0_1_walk`, `0_1_bike` : graphe du réseau → `step-0/{network}_edges_graph`, `{network}_nodes_graph`, `crossing_nodes` ;
+- `0_2_walk`, `0_2_bike` : attributs OSM → `step-0/osm_attributes.gpkg` (un gpkg par réseau).
 
-`Notebook/Step 1/` prépare les objets réseau et attributs :
+`tools/` contient les scripts lancés hors notebook : `prepare_osm_local.py` (extraits OSM d'un territoire), `compare_step0.py` (comparaison des sorties de l'étape 0 avec `projet_pieton_gg`) et `control_traversees.py` (contrôle du score traversées de la marche, hors indice).
 
-- préparation du réseau ;
-- préparation des features ;
-- calculs auxiliaires de pente et de connectivité locale.
+`Notebook/Step 1/` prépare les segments et les attributs calculés sur le réseau, un notebook par réseau :
+
+- `1_0_walk`, `1_0_bike` : segments de 50 m → `step-1/step1_all_segments` ;
+- `1_1_walk`, `1_1_bike` : connectivité et pente → `step-2/<format>_attributs` (lus par 2_2), vitesse → `step-1/vitesse_edges`. La correction des ponts et tunnels sur la pente n'est active que pour le vélo (`CORRECT_STRUCTURES` en tête de `lib/network_slope.py`).
 
 `Notebook/Step 2/` filtre et projette les attributs sur le réseau :
 
@@ -134,7 +147,7 @@ Data/
       GE/  ...
 ```
 
-`step-0` reçoit les graphes de réseau produits par `0_1`.
+`step-0` reçoit les graphes de réseau produits par `0_1` et le gpkg d'attributs OSM produit par `0_2`. Les segments découpés (`*_edges_segmented`) et le `graphml` ne sont plus écrits par défaut (aucune étape ne les lit) : `EXPORT_SEGMENTED` / `EXPORT_GRAPHML` en tête de `lib/network_build.py`.
 
 Les fichiers d'attributs : un Excel par réseau, `Data/input/attributs/attributs_info_walk.xlsx` et `attributs_info_bike.xlsx` (feuille `attributs_info`). Colonnes de poids : `weight_index` et `class_weight` pour les deux réseaux ; la marche a en plus `weight_index_urban`, `weight_index_non_urban`, `class_weight_urban` et `class_weight_non_urban` (pondération urbain / non urbain). Chaque Excel contient aussi les colonnes suffixées par le territoire (`source_path_GG`, `file_name_GG`, `include_in_index_GG`, `compute_step2_GG`, `how_GG`, `buffer_size_GG`, `extend_m_GG`, `clip_GG`).
 
@@ -166,35 +179,31 @@ Pour un traitement limité à l'extraction OSM, `requirements_osm.txt` peut suff
 
 ## Extrait OSM local
 
-Par défaut, les notebooks de `Notebook/Step 0/` lisent OpenStreetMap depuis des fichiers locaux plutôt que depuis l'API Overpass. Le choix se fait dans `Notebook/Step 0/osm_source.py` :
+Par défaut (`OSM_SOURCE = "local"` dans `config.py`), les notebooks de `Notebook/Step 0/` lisent OpenStreetMap depuis deux fichiers par territoire, déclarés dans `territories.py` (clé `osm_files`) :
 
-- `OSM_SOURCE = "local"` : lecture de `Data/input/osm_raw/network.osm` (0_1) et `full.osm` (0_2) ;
-- `OSM_SOURCE = "overpass"` : téléchargement via l'API, comme avant.
+- `osm_raw/{T}_network.osm` (0_1) : ways `highway=*` / `public_transport=*` avec leurs nœuds, et nœuds de traversées, feux, barrières, modérateurs de trafic et arrêts ;
+- `osm_raw/{T}_clean.osm` (0_2) : tout le fichier en XML, sans les relations qu'OSMnx ne sait pas lire.
 
-Les deux fichiers se préparent une fois à partir de l'extrait OSM du Grand Genève `Data/input/osm_raw/source.osm.pbf` :
+Ils se préparent une fois à partir de l'extrait `osm_raw/{T}.osm.pbf`, depuis la racine du dépôt :
 
 ```bash
-cd "Notebook/Step 0"
-python prepare_osm_local.py
+python tools/prepare_osm_local.py                    # territoire de config.py
+python tools/prepare_osm_local.py --territory GE --extract-from ~/Downloads/suisse-latest.osm.pbf
 ```
 
-Le script produit :
+`--extract-from` découpe d'abord un extrait plus large (Geofabrik) au périmètre du territoire (`aoi_shapefile` de `territories.py`), avec une marge de 500 m ; il demande l'outil `osmium` en ligne de commande (`brew install osmium-tool`). Les fichiers existants ne sont pas régénérés sans `--force`.
 
-- `full.osm` : tout le fichier en XML, sans les relations qu'OSMnx ne sait pas lire ;
-- `network.osm` : ways `highway=*` / `public_transport=*` avec leurs nœuds, et nœuds de traversées, feux, barrières, modérateurs de trafic et arrêts.
-
-Pour partir d'un extrait plus large (par exemple Geofabrik), `--extract-from fichier.osm.pbf` le découpe d'abord au périmètre du Grand Genève (`AGGLO_PERIMETRE_AVEC_LAC`), avec une marge de 500 m. Cette option demande l'outil `osmium` en ligne de commande (`brew install osmium-tool`). Après une mise à jour du `.osm.pbf`, relancer avec `--force`.
-
-La lecture locale prend environ 30 s par requête sur l'extrait réseau et 1 à 2 min sur l'extrait complet, mais elle ne dépend plus de la disponibilité d'Overpass et donne des résultats reproductibles pour une date d'extrait donnée.
+`OSM_SOURCE = "overpass"` télécharge via l'API, avec retries et alternance des serveurs (`lib/osm_source.py`).
 
 ## Ordre d'exécution
 
 L'ordre logique est le suivant :
 
 0. Préparer les extraits OSM locaux (voir ci-dessus), si `OSM_SOURCE = "local"`.
-1. Exécuter `Notebook/Step 0/0_1_Load_osm_networks_and_nodes_bike_walk.ipynb`.
-2. Exécuter `Notebook/Step 0/0_2_Load_osm_features_walk.ipynb`, puis `Notebook/Step 0/0_2_Load_osm_features_bike.ipynb`. Les deux écrivent dans le même `osm_attributes.gpkg` ; le notebook vélo ne remplace que les couches listées dans `ONLY_LAYERS`.
-3. Exécuter les notebooks de `Notebook/Step 1/`.
+1. Exécuter `Notebook/Step 0/0_1_walk.ipynb` et `0_1_bike.ipynb` (indépendants).
+2. Exécuter `Notebook/Step 0/0_2_walk.ipynb` et `0_2_bike.ipynb` : chacun lit le graphe de son réseau (étape 1) et écrit son propre `osm_attributes.gpkg`.
+   Contrôle : `python tools/compare_step0.py` compare les sorties avec celles de `projet_pieton_gg`.
+3. Exécuter `Notebook/Step 1/1_0_walk.ipynb` puis `1_1_walk.ipynb`, et `1_0_bike.ipynb` puis `1_1_bike.ipynb`.
 4. Exécuter les notebooks de `Notebook/Step 2/`, en distinguant si nécessaire les traitements marche et vélo.
 5. Exécuter les notebooks de `Notebook/Step 3/` pour calculer, agréger et cartographier les indices.
 6. Exécuter `Notebook/Step 4/` uniquement si les données de terrain correspondantes sont disponibles.
