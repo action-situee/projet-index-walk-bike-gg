@@ -33,10 +33,43 @@ La configuration actuelle prévoit deux périmètres :
 - `GE` : canton de Genève ou périmètre genevois selon les données d'entrée disponibles ;
 - `GG` : Grand Genève ou périmètre élargi selon les données d'entrée disponibles.
 
-Les chemins de sortie sont définis dans `Notebook/path_config.py` :
+Le territoire du dépôt est écrit une seule fois, dans `Notebook/config.py` (`TERRITORY = "GG"` ou `"GE"`). Il ne se règle jamais dans un notebook. Dans un clone par territoire, il est déjà fixé.
 
-- `Data/output/GE/step-1`, `step-2`, `step-3` ;
-- `Data/output/GG/step-1`, `step-2`, `step-3`.
+Ce qui dépend du territoire (périmètre d'étude, extraits OSM, sources propres) est rassemblé dans `Notebook/territories.py`.
+
+## Configuration
+
+`Notebook/config.py` est le seul endroit où se règlent :
+
+- `TERRITORY` : le territoire du dépôt ;
+- `INPUT_ROOT` / `OUTPUT_ROOT` : les racines des données d'entrée et de sortie ;
+- les CRS (`OPERATION_CRS = EPSG:2056`, `EXPORT_CRS = EPSG:4326`) ;
+- les chemins des Excel `attributs_info`.
+
+Le réseau n'est pas un réglage : chaque notebook existe en version `_walk` et `_bike`, et sa première cellule fixe le réseau qui correspond à son nom :
+
+```python
+import config
+run = config.run("walk")   # dans un notebook *_walk ; "bike" dans un notebook *_bike
+```
+
+Le notebook n'utilise ensuite que `run` :
+
+- `run.step_dir(2)` → `Data/output/walk/GG/step-2` ;
+- `run.input_path("network_agreg", "...")` → un fichier d'entrée ;
+- `run.attributs_info_path` → l'Excel du réseau ;
+- `run.col("how")` → `how_GG`, la colonne de l'Excel propre au territoire ;
+- `run.aoi_path`, `run.osm_path("network")` → le périmètre et l'extrait OSM du territoire.
+
+### Lire les entrées d'un autre dépôt
+
+`INPUT_ROOT` vaut par défaut `Data/input` du dépôt. On peut le faire pointer ailleurs avec une variable d'environnement, par exemple pour lire les données de `projet_pieton_gg` sans les copier :
+
+```bash
+export INDEX_INPUT_ROOT="$HOME/Documents/GitHub/projet_pieton_gg/Data/input"
+```
+
+`OUTPUT_ROOT` reste `Data/output` du dépôt (modifiable avec `INDEX_OUTPUT_ROOT`). `config.run()` refuse d'écrire dans le dossier `output` du dépôt dont on lit les entrées, pour ne pas écraser ses résultats de référence.
 
 Les sources exactes, millésimes, droits d'usage et périmètres géographiques doivent être vérifiés dans les données locales avant toute diffusion d'un résultat. [À COMPLÉTER]
 
@@ -79,21 +112,23 @@ Structure attendue par les notebooks :
 ```text
 Data/
   input/
+    attributs/
+      attributs_info_walk.xlsx
+      attributs_info_bike.xlsx
+    network_agreg/
+    osm_raw/
   output/
-    GE/
-      step-1/
-      step-2/
-      step-3/
-    GG/
-      step-1/
-      step-2/
-      step-3/
+    walk/
+      GG/  step-0/  step-1/  step-2/  step-3/
+      GE/  ...
+    bike/
+      GG/  ...
+      GE/  ...
 ```
 
-Les fichiers d'attributs attendus par la méthodologie incluent notamment :
+`step-0` reçoit les graphes de réseau produits par `0_1`.
 
-- `Data/input/attributs/attributs_info_bike.xlsx`
-- `Data/input/attributs/attributs_info_walk.xlsx`
+Les fichiers d'attributs : un Excel par réseau, `Data/input/attributs/attributs_info_walk.xlsx` et `attributs_info_bike.xlsx` (feuille `attributs_info`). Colonnes de poids : `weight_index` et `class_weight` pour les deux réseaux ; la marche a en plus `weight_index_urban`, `weight_index_non_urban`, `class_weight_urban` et `class_weight_non_urban` (pondération urbain / non urbain). Chaque Excel contient aussi les colonnes suffixées par le territoire (`source_path_GG`, `file_name_GG`, `include_in_index_GG`, `compute_step2_GG`, `how_GG`, `buffer_size_GG`, `extend_m_GG`, `clip_GG`).
 
 La liste exhaustive des données d'entrée, leur origine, leur millésime, leur statut de diffusion et les restrictions d'usage restent à documenter. [À COMPLÉTER]
 
@@ -111,7 +146,13 @@ python3 -m venv venv-indices
 source venv-indices/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python -m pip install -e .          # rend `import config` disponible partout
+python -m ipykernel install --user --name index-walk-bike-gg --display-name "index walk-bike GG"
 ```
+
+`pip install -e .` installe le dépôt en mode éditable : `import config` (et plus tard `lib`) fonctionne depuis n'importe quel notebook, quel que soit son dossier, et les modifications du code sont prises en compte sans réinstaller.
+
+**Un venv par clone, jamais partagé.** L'installation éditable pointe vers le dossier du clone où elle a été lancée : deux clones dans le même venv liraient la configuration du dernier installé. Dans Jupyter, choisir le kernel du clone (nom passé à `ipykernel install`).
 
 Pour un traitement limité à l'extraction OSM, `requirements_osm.txt` peut suffire.
 
@@ -150,7 +191,7 @@ L'ordre logique est le suivant :
 5. Exécuter les notebooks de `Notebook/Step 3/` pour calculer, agréger et cartographier les indices.
 6. Exécuter `Notebook/Step 4/` uniquement si les données de terrain correspondantes sont disponibles.
 
-Les chemins relatifs des notebooks supposent une exécution depuis leur contexte de dossier. En cas d'erreur de chemin, vérifier d'abord `Notebook/path_config.py` et la présence de `Data/input`.
+Les notebooks déjà branchés sur `config` ne dépendent plus du dossier depuis lequel ils sont lancés. Les autres utilisent encore des chemins relatifs (`../../Data`) et seront branchés au fil du refacto. En cas d'erreur de chemin, vérifier d'abord `config.INPUT_ROOT` (et `INDEX_INPUT_ROOT`) et la présence de `Data/input`.
 
 ## Contrôles avant livraison
 

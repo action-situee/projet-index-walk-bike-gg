@@ -11,3 +11,7 @@ Data_copie/
 **/__pycache__/
 **/.cache/
 *.json
+
+# pip install -e .
+*.egg-info/
+build/

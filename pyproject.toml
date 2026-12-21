@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "index-walk-bike"
+version = "0.1.0"
+description = "Pipeline des indices de marchabilité et de cyclabilité (socle commun)"
+requires-python = ">=3.10"
+# Les dépendances restent gérées par requirements.txt / requirements_osm.txt.
+dependencies = []
+
+[tool.setuptools]
+# Les modules du projet vivent dans Notebook/ : config, territories (et lib/ à l'étape 3).
+package-dir = { "" = "Notebook" }
+py-modules = ["config", "territories"]

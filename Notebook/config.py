@@ -1,0 +1,200 @@
+"""Configuration unique du projet (remplace path_config.py).
+
+Ce qui se règle ici, et nulle part ailleurs :
+- `TERRITORY` : le territoire du dépôt. Écrit une fois par clone, jamais dans un notebook ;
+- les racines des données d'entrée et de sortie ;
+- les CRS ;
+- les chemins des Excel `attributs_info`.
+
+Le réseau (walk / bike) n'est pas un réglage : il est fixé par le notebook lui-même.
+Chaque notebook commence par une seule ligne, toujours la même pour un notebook donné :
+
+    import config
+    run = config.run("walk")      # dans un notebook *_walk
+    run = config.run("bike")      # dans un notebook *_bike
+
+puis n'utilise que `run` (chemins, territoire, noms de colonnes de l'Excel) :
+
+    run.step_dir(2)                       # Data/output/walk/GG/step-2
+    run.input_path("network_agreg/...")   # fichier d'entrée
+    run.attributs_info_path               # Data/input/attributs/attributs_info_walk.xlsx
+    run.col("include_in_index")           # "include_in_index_GG"
+
+Le module est importable depuis n'importe quel dossier une fois le dépôt installé
+dans son venv (`pip install -e .`, voir README).
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from territories import TERRITORY_CONFIG
+
+# ---------------------------------------------------------------------------
+# Territoire du dépôt
+# ---------------------------------------------------------------------------
+# Un seul endroit à changer. Dans un clone, il est déjà écrit et ne bouge plus.
+TERRITORY = "GG"  # "GG" | "GE"
+
+NETWORKS = ("walk", "bike")
+
+# ---------------------------------------------------------------------------
+# CRS
+# ---------------------------------------------------------------------------
+OPERATION_CRS = "EPSG:2056"  # CH1903+ / LV95 : distances, buffers, segmentation
+EXPORT_CRS = "EPSG:4326"     # WGS84 : exports
+TARGET_CRS = EXPORT_CRS      # ancien nom utilisé dans les notebooks
+
+# ---------------------------------------------------------------------------
+# Racines des données
+# ---------------------------------------------------------------------------
+# Racine du dépôt, résolue depuis ce fichier (Notebook/config.py) : ne dépend
+# pas du dossier depuis lequel le notebook est lancé.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+# Entrées : par défaut Data/input du dépôt. Pendant le refacto, on lit les
+# entrées de projet_pieton_gg sans les copier (136 Go) :
+#   export INDEX_INPUT_ROOT=".../projet_pieton_gg/Data/input"
+INPUT_ROOT = Path(os.environ.get("INDEX_INPUT_ROOT", REPO_ROOT / "Data" / "input")).expanduser().resolve()
+
+# Sorties : toujours celles de ce dépôt, sauf INDEX_OUTPUT_ROOT explicite.
+OUTPUT_ROOT = Path(os.environ.get("INDEX_OUTPUT_ROOT", REPO_ROOT / "Data" / "output")).expanduser().resolve()
+
+# ---------------------------------------------------------------------------
+# Excel attributs_info (un fichier par réseau, dans Data/input/attributs)
+# ---------------------------------------------------------------------------
+ATTRIBUTS_INFO_DIR = "attributs"
+ATTRIBUTS_INFO_FILES = {
+    "walk": "attributs_info_walk.xlsx",
+    "bike": "attributs_info_bike.xlsx",
+}
+ATTRIBUTS_INFO_SHEET = "attributs_info"
+
+# Colonnes de poids attendues dans chaque Excel.
+# La pondération urbain / non urbain n'existe que pour la marche.
+WEIGHT_COLUMNS = {
+    "walk": (
+        "weight_index",
+        "weight_index_urban",
+        "weight_index_non_urban",
+        "class_weight",
+        "class_weight_urban",
+        "class_weight_non_urban",
+    ),
+    "bike": (
+        "weight_index",
+        "class_weight",
+    ),
+}
+
+# Colonnes de l'Excel suffixées par le territoire (ex. how_GG, buffer_size_GE)
+TERRITORY_COLUMNS = (
+    "source_path",
+    "file_name",
+    "include_in_index",
+    "compute_step2",
+    "how",
+    "buffer_size",
+    "extend_m",
+    "clip",
+)
+
+
+def _check_roots() -> None:
+    """Refuse d'écrire dans le Data/ d'un autre dépôt.
+
+    Si les entrées viennent d'un autre dépôt (projet_pieton_gg pendant le
+    refacto), ses sorties sont la référence de non-régression : les écraser
+    rendrait toute comparaison impossible.
+    """
+    foreign_input = REPO_ROOT not in INPUT_ROOT.parents
+    if foreign_input and OUTPUT_ROOT == INPUT_ROOT.parent / "output":
+        raise RuntimeError(
+            f"OUTPUT_ROOT ({OUTPUT_ROOT}) est le dossier de sortie du dépôt dont on lit "
+            f"les entrées ({INPUT_ROOT}). Il serait écrasé. Laisser OUTPUT_ROOT par "
+            "défaut (Data/output de ce dépôt) ou en choisir un autre."
+        )
+
+
+@dataclass(frozen=True)
+class Run:
+    """Contexte d'exécution d'un notebook : un réseau sur le territoire du dépôt."""
+
+    network: str
+    territory: str
+
+    # --- territoire ---------------------------------------------------------
+    @property
+    def territory_config(self) -> dict:
+        return TERRITORY_CONFIG[self.territory]
+
+    @property
+    def aoi_path(self) -> Path:
+        return self.input_path(self.territory_config["aoi_shapefile"])
+
+    def osm_path(self, variant: str = "full") -> Path:
+        """Extrait OSM local du territoire ("full" ou "network")."""
+        return self.input_path(self.territory_config["osm_files"][variant])
+
+    # --- entrées ------------------------------------------------------------
+    @staticmethod
+    def input_path(*parts: str) -> Path:
+        return INPUT_ROOT.joinpath(*parts)
+
+    @property
+    def attributs_info_path(self) -> Path:
+        return self.input_path(ATTRIBUTS_INFO_DIR, ATTRIBUTS_INFO_FILES[self.network])
+
+    @property
+    def weight_columns(self) -> tuple[str, ...]:
+        """Colonnes de poids de l'Excel du réseau (urbain / non urbain : marche seulement)."""
+        return WEIGHT_COLUMNS[self.network]
+
+    def col(self, name: str) -> str:
+        """Nom de la colonne de l'Excel propre au territoire : col("how") -> "how_GG"."""
+        if name not in TERRITORY_COLUMNS:
+            raise KeyError(f"{name!r} n'est pas une colonne par territoire : {TERRITORY_COLUMNS}")
+        return f"{name}_{self.territory}"
+
+    # --- sorties ------------------------------------------------------------
+    @property
+    def output_dir(self) -> Path:
+        """Data/output/{network}/{territory}"""
+        return OUTPUT_ROOT / self.network / self.territory
+
+    def step_dir(self, step: int, *, create: bool = True) -> Path:
+        """Data/output/{network}/{territory}/step-N (step 0 = graphes de 0_1)."""
+        path = self.output_dir / f"step-{step}"
+        if create:
+            path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    # --- divers -------------------------------------------------------------
+    @property
+    def index_col(self) -> str:
+        return f"{self.network}_index"
+
+    def summary(self) -> str:
+        return (
+            f"Réseau     : {self.network}\n"
+            f"Territoire : {self.territory} ({self.territory_config['label']})\n"
+            f"Entrées    : {INPUT_ROOT}\n"
+            f"Sorties    : {self.output_dir}\n"
+            f"Excel      : {self.attributs_info_path}"
+        )
+
+
+def run(network: str, *, verbose: bool = True) -> Run:
+    """Point d'entrée des notebooks : `run = config.run("walk")`."""
+    if network not in NETWORKS:
+        raise ValueError(f"Réseau inconnu : {network!r}. Valeurs possibles : {NETWORKS}")
+    if TERRITORY not in TERRITORY_CONFIG:
+        raise ValueError(
+            f"TERRITORY = {TERRITORY!r} absent de territories.py ({list(TERRITORY_CONFIG)})"
+        )
+    _check_roots()
+    r = Run(network=network, territory=TERRITORY)
+    if verbose:
+        print(r.summary())
+    return r
