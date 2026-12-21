@@ -1,25 +1,26 @@
 # prepare_osm_local.py
-"""Prépare les extraits OSM locaux lus par osm_source.py (OSM_SOURCE = "local").
+"""Prépare les extraits OSM locaux d'un territoire (config.OSM_SOURCE = "local").
 
-Entrée  : Data/input/osm_raw/source.osm.pbf  (extrait OSM du Grand Genève)
-Sorties : Data/input/osm_raw/full.osm     variante "full"    (notebooks 0_2)
-          Data/input/osm_raw/network.osm  variante "network" (notebook 0_1)
+Entrée  : Data/input/osm_raw/{T}.osm.pbf, extrait OSM du territoire
+          (ou --extract-from : extrait plus large découpé au périmètre du territoire)
+Sorties : les deux fichiers de territories.py, clé "osm_files" :
+          {T}_clean.osm    variante "full"    (notebooks 0_2)
+          {T}_network.osm  variante "network" (notebooks 0_1)
 
-full.osm    : tout le fichier, en XML, sans les relations qu'OSMnx ne sait pas lire
-              (relations autres que multipolygon, ou dont un membre manque).
-network.osm : ways highway=* ou public_transport=* avec leurs nœuds, plus les nœuds
-              isolés portant highway, crossing, traffic_signals, barrier,
-              traffic_calming ou public_transport. Pas de relations.
+full    : tout le fichier, en XML, sans les relations qu'OSMnx ne sait pas lire
+          (relations autres que multipolygon, ou dont un membre manque).
+network : ways highway=* ou public_transport=* avec leurs nœuds, plus les nœuds
+          isolés portant highway, crossing, traffic_signals, barrier,
+          traffic_calming ou public_transport. Pas de relations.
 
-source.osm.pbf peut être découpé au préalable dans un extrait plus large
-(ex. Geofabrik Suisse + Rhône-Alpes fusionnés) avec --extract-from : le périmètre
-est le shapefile du Grand Genève utilisé par les notebooks. Cette étape demande l'outil en
-ligne de commande osmium (brew install osmium-tool / apt install osmium-tool).
+Le territoire par défaut est celui de config.py ; le périmètre de --extract-from est
+le shapefile du territoire (territories.py, clé "aoi_shapefile"). --extract-from
+demande l'outil osmium en ligne de commande (brew install osmium-tool).
 
-Usage, depuis Notebook/Step 0 :
-    python prepare_osm_local.py
-    python prepare_osm_local.py --extract-from ~/Downloads/europe-latest.osm.pbf
-    python prepare_osm_local.py --only network --force
+Usage, depuis la racine du dépôt (venv du clone activé) :
+    python tools/prepare_osm_local.py
+    python tools/prepare_osm_local.py --territory GE --extract-from ~/Downloads/suisse.osm.pbf
+    python tools/prepare_osm_local.py --only network --force
 """
 from __future__ import annotations
 
@@ -33,16 +34,14 @@ from pathlib import Path
 
 import osmium
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-INPUT_ROOT = REPO_ROOT / "Data" / "input"
-OSM_RAW_DIR = INPUT_ROOT / "osm_raw"
-
-# Même périmètre que dans 0_1 / 0_2
-AOI_SHAPEFILE = INPUT_ROOT / "network_agreg/AGGLO_PERIMETRE_AVEC_LAC-SHP/AGGLO_PERIMETRE_AVEC_LAC.shp"
+import config
+from config import OPERATION_CRS
+from territories import TERRITORY_CONFIG
 
 NETWORK_WAY_KEYS = ("highway", "public_transport")
 NETWORK_NODE_KEYS = ("highway", "crossing", "traffic_signals", "barrier",
                      "traffic_calming", "public_transport")
+EXTRACT_BUFFER_M = 500.0   # marge autour du périmètre pour --extract-from
 
 
 # --------------------------------------------------
@@ -58,11 +57,11 @@ def extract_perimeter(src: Path, dst: Path, aoi_path: Path, buffer_m: float) -> 
     aoi = gpd.read_file(aoi_path)
     if aoi.crs is None:
         aoi = aoi.set_crs("EPSG:4326")
-    aoi = aoi.to_crs("EPSG:2056")
+    aoi = aoi.to_crs(OPERATION_CRS)
     poly = aoi.geometry.union_all() if hasattr(aoi.geometry, "union_all") else aoi.geometry.unary_union
     if buffer_m:
         poly = poly.buffer(buffer_m)
-    aoi = gpd.GeoDataFrame(geometry=[poly], crs="EPSG:2056").to_crs("EPSG:4326")
+    aoi = gpd.GeoDataFrame(geometry=[poly], crs=OPERATION_CRS).to_crs("EPSG:4326")
 
     with tempfile.TemporaryDirectory() as tmp:
         poly_path = Path(tmp) / "aoi.geojson"
@@ -197,32 +196,36 @@ def _step(label: str, dst: Path, force: bool, func, *args) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--pbf", type=Path, help="Extrait .osm.pbf du Grand Genève (défaut : osm_raw/source.osm.pbf)")
+    parser.add_argument("--territory", default=config.TERRITORY, choices=sorted(TERRITORY_CONFIG),
+                        help=f"Territoire (défaut : config.TERRITORY = {config.TERRITORY})")
+    parser.add_argument("--pbf", type=Path, help="Extrait .osm.pbf du territoire (défaut : osm_raw/{T}.osm.pbf)")
     parser.add_argument("--extract-from", type=Path,
-                        help="Extrait .osm.pbf plus large à découper au périmètre du Grand Genève (osmium CLI)")
-    parser.add_argument("--buffer-m", type=float, default=500.0,
-                        help="Marge autour du périmètre pour --extract-from (défaut 500 m)")
-    parser.add_argument("--aoi", type=Path, help="Périmètre pour --extract-from (défaut : AGGLO_PERIMETRE_AVEC_LAC.shp)")
-    parser.add_argument("--out-dir", type=Path, default=OSM_RAW_DIR)
+                        help="Extrait .osm.pbf plus large à découper au périmètre du territoire (osmium CLI)")
+    parser.add_argument("--buffer-m", type=float, default=EXTRACT_BUFFER_M,
+                        help=f"Marge autour du périmètre pour --extract-from (défaut {EXTRACT_BUFFER_M:.0f} m)")
+    parser.add_argument("--aoi", type=Path, help="Périmètre pour --extract-from (défaut : celui du territoire)")
     parser.add_argument("--only", choices=["full", "network"], help="Ne générer qu'une variante")
     parser.add_argument("--force", action="store_true", help="Régénérer les fichiers existants")
     args = parser.parse_args()
 
-    out_dir = args.out_dir
-    out_dir.mkdir(parents=True, exist_ok=True)
-    pbf = args.pbf or out_dir / "source.osm.pbf"
+    tcfg = TERRITORY_CONFIG[args.territory]
+    outputs = {v: config.INPUT_ROOT / rel for v, rel in tcfg["osm_files"].items()}
+    for path in outputs.values():
+        path.parent.mkdir(parents=True, exist_ok=True)
+    pbf = args.pbf or outputs["full"].parent / f"{args.territory}.osm.pbf"
+    print(f"Territoire : {args.territory} ({tcfg['label']})")
 
     if args.extract_from:
         _step("extract", pbf, args.force, extract_perimeter, args.extract_from, pbf,
-              args.aoi or AOI_SHAPEFILE, args.buffer_m)
+              args.aoi or config.INPUT_ROOT / tcfg["aoi_shapefile"], args.buffer_m)
     if not pbf.exists():
         sys.exit(f"Fichier introuvable : {pbf}\n"
                  f"Donner --pbf, ou --extract-from avec un extrait plus large (ex. Geofabrik).")
 
     if args.only in (None, "full"):
-        _step("full", out_dir / "full.osm", args.force, build_clean, pbf, out_dir / "full.osm")
+        _step("full", outputs["full"], args.force, build_clean, pbf, outputs["full"])
     if args.only in (None, "network"):
-        _step("network", out_dir / "network.osm", args.force, build_network, pbf, out_dir / "network.osm")
+        _step("network", outputs["network"], args.force, build_network, pbf, outputs["network"])
 
 
 if __name__ == "__main__":

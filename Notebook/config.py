@@ -47,11 +47,48 @@ EXPORT_CRS = "EPSG:4326"     # WGS84 : exports
 TARGET_CRS = EXPORT_CRS      # ancien nom utilisé dans les notebooks
 
 # ---------------------------------------------------------------------------
+# Étape 0 : source OSM, périmètre et formats d'export
+# ---------------------------------------------------------------------------
+# "local"    : extraits du territoire (territories.py, clé "osm_files"), préparés
+#              une fois avec `python tools/prepare_osm_local.py` ;
+# "overpass" : téléchargement via l'API Overpass (lent, avec retries).
+OSM_SOURCE = "local"  # "local" | "overpass"
+
+# "shapefile" : périmètre du territoire (territories.py, clé "aoi_shapefile") ;
+# "geocode"   : union des communes de territories.py (clé "places").
+AOI_MODE = "shapefile"  # "shapefile" | "geocode"
+
+# Formats des couches écrites par l'étape 0 (graphes de 0_1)
+EXPORT_FORMATS = ("parquet", "gpkg", "geojson")
+
+# ---------------------------------------------------------------------------
 # Racines des données
 # ---------------------------------------------------------------------------
 # Racine du dépôt, résolue depuis ce fichier (Notebook/config.py) : ne dépend
 # pas du dossier depuis lequel le notebook est lancé.
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_dotenv(path: Path) -> None:
+    """Lit les lignes CLE=valeur du fichier .env du dépôt (non versionné).
+
+    Une variable déjà définie dans l'environnement (terminal, kernel) l'emporte.
+    """
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip().removeprefix("export ").strip()
+        value = value.strip().strip('"').strip("'")
+        os.environ.setdefault(key, value)
+
+
+# Réglages propres à la machine (ex. INDEX_INPUT_ROOT) : fichier .env à la racine du
+# dépôt, lu par tous les notebooks et scripts quel que soit le kernel. Modèle : .env.example
+_load_dotenv(REPO_ROOT / ".env")
 
 # Entrées : par défaut Data/input du dépôt. Pendant le refacto, on lit les
 # entrées de projet_pieton_gg sans les copier (136 Go) :
@@ -164,11 +201,16 @@ class Run:
         return OUTPUT_ROOT / self.network / self.territory
 
     def step_dir(self, step: int, *, create: bool = True) -> Path:
-        """Data/output/{network}/{territory}/step-N (step 0 = graphes de 0_1)."""
+        """Data/output/{network}/{territory}/step-N (step-0 = graphes de 0_1 et attributs OSM de 0_2)."""
         path = self.output_dir / f"step-{step}"
         if create:
             path.mkdir(parents=True, exist_ok=True)
         return path
+
+    @property
+    def osm_attributes_path(self) -> Path:
+        """GeoPackage des attributs OSM du réseau (0_2), dans step-0."""
+        return self.step_dir(0) / "osm_attributes.gpkg"
 
     @property
     def cache_dir(self) -> Path:

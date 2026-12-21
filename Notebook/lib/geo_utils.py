@@ -61,6 +61,13 @@ def load_aoi(aoi_mode: str, shapefile_path: Path, geocode_places: list[str]) -> 
     raise ValueError(f"AOI_MODE inconnu: {aoi_mode}")
 
 
+def run_aoi(run) -> gpd.GeoDataFrame:
+    """Périmètre d'étude du territoire de `run`, selon config.AOI_MODE."""
+    import config
+
+    return load_aoi(config.AOI_MODE, run.aoi_path, run.territory_config.get("places", []))
+
+
 # --- Lignes --------------------------------------------------------------------
 def explode_lines(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """Retire les géométries nulles et éclate les multi-géométries."""
