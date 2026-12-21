@@ -75,6 +75,14 @@ Les sources exactes, millésimes, droits d'usage et périmètres géographiques 
 
 ## Structure du dépôt
 
+`Notebook/lib/` contient toutes les fonctions du socle commun. Les notebooks n'en définissent aucune : ils les importent (`from lib import feature_to_network`). Chaque module regroupe ses paramètres de méthode (seuils, distances, poids) en tête de fichier, c'est là qu'on les modifie.
+
+- `io_utils`, `geo_utils`, `attributs_info` : lecture, export, CRS, géométries, lecture de l'Excel `attributs_info` ;
+- `feature_to_network`, `feature_rectangle`, `feature_query` : projection des attributs sur les segments ;
+- `network_slope`, `network_connectivity`, `crossing_filters` : pente, connectivité, traversées ;
+- `derived_attributes` : attributs dérivés (`traversees`, `coupure`) ;
+- `surface_classes`, `tram_interaction`, `conflit_md`, `eclairage_visibilite`, `lieu_reparation` : attributs spécifiques.
+
 `Notebook/Step 0/` contient les extractions initiales :
 
 - chargement et préparation des réseaux marche et vélo ;

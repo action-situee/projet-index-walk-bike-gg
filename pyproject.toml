@@ -11,6 +11,7 @@ requires-python = ">=3.10"
 dependencies = []
 
 [tool.setuptools]
-# Les modules du projet vivent dans Notebook/ : config, territories (et lib/ à l'étape 3).
+# Les modules du projet vivent dans Notebook/ : config, territories et le package lib.
 package-dir = { "" = "Notebook" }
 py-modules = ["config", "territories"]
+packages = ["lib"]

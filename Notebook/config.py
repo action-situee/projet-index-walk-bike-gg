@@ -170,6 +170,14 @@ class Run:
             path.mkdir(parents=True, exist_ok=True)
         return path
 
+    @property
+    def cache_dir(self) -> Path:
+        """Data/output/cache/{territory} : caches partagés par les deux réseaux
+        (ex. ponts et tunnels OSM, utilisés par la pente et par la coupure)."""
+        path = OUTPUT_ROOT / "cache" / self.territory
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
     # --- divers -------------------------------------------------------------
     @property
     def index_col(self) -> str:

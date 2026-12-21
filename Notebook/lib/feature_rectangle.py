@@ -31,6 +31,13 @@ import pandas as pd
 import geopandas as gpd
 import shapely
 
+from config import OPERATION_CRS
+
+# Paramètres par défaut (l'Excel ou l'appel peuvent les remplacer)
+MAX_ANGLE_DEG = 45.0        # angle max entre le segment et la ligne comptée
+MIN_COVERED_SHARE = 0.0     # rectangle_weighted_mean : part min du segment couverte
+MIN_SHARE = 0.5             # rectangle_majority_class : part min de la classe majoritaire
+
 
 def _endpoints(geoms):
     """Premier et dernier sommet de chaque géométrie linéaire (Multi incluses)."""
@@ -55,7 +62,7 @@ def _unit_direction(geoms):
         return d / norm[:, None]
 
 
-def rectangle_pieces(seg_geom, line_geom, half_width, max_angle_deg=45.0):
+def rectangle_pieces(seg_geom, line_geom, half_width, max_angle_deg=MAX_ANGLE_DEG):
     """
     Morceaux des lignes dans le rectangle (extrémités plates) de chaque segment.
     Retourne (i_seg, i_line, longueur, keep, n_obliques) : une entrée par paire
@@ -88,9 +95,9 @@ def extract_rectangle_weighted_mean(
     value_column: str,
     half_width: float,
     *,
-    max_angle_deg: float | None = 45.0,
-    min_covered_share: float = 0.0,
-    crs_meter_epsg="EPSG:2056",
+    max_angle_deg: float | None = MAX_ANGLE_DEG,
+    min_covered_share: float = MIN_COVERED_SHARE,
+    crs_meter_epsg=OPERATION_CRS,
     segment_id_col: str = "segment_id",
     verbose: bool = True,
 ) -> pd.DataFrame:
@@ -160,9 +167,9 @@ def extract_rectangle_majority_class(
     class_column: str,
     half_width: float,
     *,
-    max_angle_deg: float | None = 45.0,
-    min_share: float = 0.5,
-    crs_meter_epsg="EPSG:2056",
+    max_angle_deg: float | None = MAX_ANGLE_DEG,
+    min_share: float = MIN_SHARE,
+    crs_meter_epsg=OPERATION_CRS,
     segment_id_col: str = "segment_id",
     verbose: bool = True,
 ) -> pd.DataFrame:

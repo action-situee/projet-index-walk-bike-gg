@@ -4,6 +4,9 @@ import numpy as np
 import networkx as nx
 from shapely.geometry import Point, box
 
+# Paramètres
+BUFFER_M = 50   # rayon autour du segment pour les indicateurs de connectivité
+
 
 def add_uv_columns(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """
@@ -19,7 +22,7 @@ def add_uv_columns(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
 
 def compute_connectivity_metrics(
     segmented_net: gpd.GeoDataFrame,
-    buffer_m: int = 50,
+    buffer_m: int = BUFFER_M,
     compute_betweenness: bool = False,
     betweenness_k: int | None = None,
     crs_meter_epsg: int | None = None,
