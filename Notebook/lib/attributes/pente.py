@@ -2,7 +2,7 @@
 """Attribut `pente` (marche et vélo) : pente par segment depuis le MNT de l'Excel.
 
 Altitude MNT aux extrémités de chaque segment, pente lissée sur le voisinage topologique
-(SMOOTH_SIGMA, SMOOTH_HOPS). Vélo : altitudes des nœuds sur pont / tunnel OSM remplacées
+(SMOOTH_SIGMA, SMOOTH_HOPS). Altitudes des nœuds sur pont / tunnel OSM remplacées
 par une interpolation entre culées (CORRECT_STRUCTURES ; ouvrages lus dans lib/ouvrages_osm.py).
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ from config import OPERATION_CRS
 SMOOTH_SIGMA = 1.0              # lissage gaussien de la pente sur le voisinage topologique
 SMOOTH_HOPS = 2                 # voisins topologiques pris dans le lissage de la pente
 # Correction des ponts et tunnels (altitude interpolée au lieu du MNT), par réseau
-CORRECT_STRUCTURES = {"bike": True, "walk": False}
+CORRECT_STRUCTURES = {"bike": True, "walk": True}
 STRUCTURE_BUFFER_M = 1.5        # distance max nœud -> pont / tunnel OSM
 STRUCTURE_MAX_ANGLE_DEG = 15.0  # angle max entre l'arête et l'ouvrage
 STRUCTURE_TANGENT_M = 2.0       # longueur de la tangente pour mesurer l'angle
@@ -481,7 +481,7 @@ def compute_segment_slope(
 COLUMNS = ["segment_id", "geometry", "pente", "pente_brute", "elev_start_m", "elev_end_m",
            "elev_delta_m", "slope_pct_signed", "slope_pct_abs", "slope_pct_abs_smoothed",
            "elev_start_mnt_m", "elev_end_mnt_m", "ouvrage", "elev_interpolee", "filtered"]
-DEPENDS = {"walk": ["segments"], "bike": ["segments", "ouvrages_osm"]}
+DEPENDS = ["segments", "ouvrages_osm"]
 
 
 def prepare(run, row, ctx):

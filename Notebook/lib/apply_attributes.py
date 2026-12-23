@@ -34,7 +34,11 @@ ROUND_DECIMALS = 3                  # arrondi de tous les floats
 MIN_VALID_SHARE = 0.5               # weighted_length : part minimale couverte, sinon NaN
 RECT_MAX_ANGLE_DEG = 45             # rectangle_weighted_mean : lignes plus obliques écartées (None = pas de filtre)
 RECT_MIN_COVERED_SHARE = 0.0        # rectangle_weighted_mean : part couverte minimale, sinon NaN (0 = désactivé)
-NAN_KEEPING_HOWS = ("weighted_length", "rectangle_weighted_mean")
+NAN_KEEPING_HOWS = ("weighted_length", "rectangle_weighted_mean")   # NaN gardés + colonne _valid_share
+# Moyennes sans donnée dans le buffer, edge_join sans valeur en 1_1 : NaN (traité en 3_1 par
+# missing_value_strategy).
+# Les autres how à buffer (count, presence, sum, max, area_ratio...) donnent 0 : rien à proximité.
+NAN_IF_NO_DATA_HOWS = ("mean", "raster", "edge_join")
 EDGE_JOIN_KEYS = ["u", "v", "key"]
 FEATURES_STEM = "step2_features"
 WRITE_GPKG = True
@@ -88,8 +92,7 @@ def apply_how(segments: gpd.GeoDataFrame, layer: gpd.GeoDataFrame, row, run, *,
                   .rename(columns={value_column: name})
         n_miss = int(out[name].isna().sum())
         if n_miss:
-            print(f"  {n_miss:,} segments sans valeur -> 0")
-        out[name] = out[name].fillna(0.0)
+            print(f"  {n_miss:,} segments sans valeur -> NaN")
         return out
     if how == "rectangle_weighted_mean":
         return extract_rectangle_weighted_mean(
@@ -100,7 +103,7 @@ def apply_how(segments: gpd.GeoDataFrame, layer: gpd.GeoDataFrame, row, run, *,
         segments_gdf=seg, feature_gdf=layer, feature_name=name, geom_kind=geometry_type, how=how,
         buffer_radius=buffer_size, value_column=value_column, crs_meter_epsg=OPERATION_CRS,
         predicate=row.get("predicate", None), feature_query=None, segment_length_col="length",
-        zero_for_missing=True, raster_stats=row.get("raster_stats", "mean"),
+        zero_for_missing=how not in NAN_IF_NO_DATA_HOWS, raster_stats=row.get("raster_stats", "mean"),
         buffer_resolution=BUFFER_RESOLUTION, rectangle_extend=rectangle_extend)
 
 
@@ -175,7 +178,7 @@ def _store(segments, values, name, colname, how) -> None:
     values = values.set_index("segment_id")
     keep_nan = how in NAN_KEEPING_HOWS
     if colname not in segments.columns:
-        segments[colname] = np.nan if keep_nan else 0.0
+        segments[colname] = np.nan if keep_nan or how in NAN_IF_NO_DATA_HOWS else 0.0
     share_col = f"{colname}_valid_share"
     if keep_nan and share_col not in segments.columns:
         segments[share_col] = np.nan

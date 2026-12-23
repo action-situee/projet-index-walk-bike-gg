@@ -4,8 +4,11 @@ Attribut `conflit_md` (conflit mode doux, défavorable), commun à la marche et 
 exposition aux conflits sur les espaces partagés, à partir des densités de passage du
 Panel Lémanique (carte bivariée densité marche × densité vélo).
 
-La méthode est la même pour les deux réseaux ; seuls les paramètres de classement de la
-carte bivariée changent : ils sont dans BIVARIEE_PARAMS["walk"] et BIVARIEE_PARAMS["bike"].
+La méthode et le classement de la carte bivariée (BIVARIEE_PARAMS) sont les mêmes pour les deux
+réseaux. Changent selon le réseau :
+  - la grille de score (GRILLES) : celle de la marche est la transposée de celle du vélo. Le vélo est
+    gêné par les piétons, le piéton par les vélos ;
+  - la colonne qui donne les espaces partagés (PARTAGE_COL), issue des tags OSM de chaque réseau.
 
 Données : deux rasters sur la même grille (10 m, EPSG:2056)
   - marche : density_all.tif ; vélo : density_all_bike.tif.
@@ -18,8 +21,8 @@ Classement (avec les valeurs par défaut) :
 
 Score par segment :
   - segments non partagés avec les piétons : 0 (pas de conflit) ;
-  - segments partagés (infra_cyclable ∈ PARTAGE) : moyenne, le long du segment (un point tous les
-    STEP_M m), du score GRILLE de la classe bivariée du pixel ;
+  - segments partagés (PARTAGE_COL ∈ PARTAGE) : moyenne, le long du segment (un point tous les
+    STEP_M m), du score GRILLES[réseau] de la classe bivariée du pixel ;
   - segments hors de l'emprise des rasters : NaN.
 """
 from __future__ import annotations
@@ -31,20 +34,26 @@ import rasterio
 import shapely
 
 from config import OPERATION_CRS
+from lib.osm_infra import PARTAGE   # types d'espaces partagés piétons / cyclistes
 
-PARTAGE = {"voie_mixte", "bike_pedestrian_area", "footway_designe"}   # espaces partagés avec les piétons
+# Colonne des segments (step-1) qui porte le type d'espace partagé
+PARTAGE_COL = {"bike": "infra_cyclable", "walk": "espace_partage"}
 # Score de conflit par classe bivariée (vélo X, marche Y) ; les classes absentes valent 0
-GRILLE = {
+GRILLE_BIKE = {
     33: 1.0,  32: 0.5,  31: 0.0,    # vélo fort
     23: 0.7,  22: 0.35, 21: 0.0,    # vélo moyen
     13: 0.2,  12: 0.1,  11: 0.0,    # vélo faible
 }
+# Marche : rôles échangés (transposée). Donne 33: 1 · 32: 0.7 · 31: 0.2 (vélo fort),
+# 23: 0.5 · 22: 0.35 · 21: 0.1 (vélo moyen), 0 partout pour vélo faible.
+GRILLE_WALK = {10 * (code % 10) + code // 10: score for code, score in GRILLE_BIKE.items()}
+GRILLES = {"bike": GRILLE_BIKE, "walk": GRILLE_WALK}
 # Classement de la carte bivariée, par réseau.
 #   classif         : "log" | "lineaire" | "quantiles"
 #   clip_pct_marche : percentile d'écrêtage de la densité marche (pixels non nuls)
 #   clip_pct_velo   : percentile d'écrêtage de la densité vélo
 #   decades         : nombre de décades sous le clip (classif "log")
-# Valeurs « walk » à définir : copie des valeurs vélo en attendant.
+# Marche : même classement log que le vélo (décision du 23.12.2026).
 BIVARIEE_PARAMS = {
     "bike": {"classif": "log", "clip_pct_marche": 99, "clip_pct_velo": 99, "decades": 3},
     "walk": {"classif": "log", "clip_pct_marche": 99, "clip_pct_velo": 99, "decades": 3},
@@ -118,7 +127,7 @@ def compute_conflit_md(segments: gpd.GeoDataFrame, walk_tif: str, bike_tif: str,
                        decades=None, verbose=True) -> pd.DataFrame:
     """Score conflit_md par segment.
 
-    network : "walk" | "bike", choisit les paramètres de BIVARIEE_PARAMS. Un paramètre
+    network : "walk" | "bike", choisit GRILLES, PARTAGE_COL et BIVARIEE_PARAMS. Un paramètre
     passé explicitement (classif, clip_pct_*, decades) remplace celui de BIVARIEE_PARAMS.
     """
     params = dict(BIVARIEE_PARAMS[network])
@@ -128,8 +137,11 @@ def compute_conflit_md(segments: gpd.GeoDataFrame, walk_tif: str, bike_tif: str,
             params[key] = val
     classif, clip_pct_marche = params["classif"], params["clip_pct_marche"]
     clip_pct_velo, decades = params["clip_pct_velo"], params["decades"]
-    grille = GRILLE if grille is None else grille
+    grille = GRILLES[network] if grille is None else grille
     partage = PARTAGE if partage is None else set(partage)
+    col = PARTAGE_COL[network]
+    if col not in segments.columns:
+        raise ValueError(f"conflit_md : colonne {col} absente des segments, relancer 0_1_{network} puis 1_0_{network}")
     biv, transform = bivariate_classes(walk_tif, bike_tif, classif=classif, clip_pct_marche=clip_pct_marche,
                                        clip_pct_velo=clip_pct_velo, decades=decades, verbose=verbose)
     H, Wd = biv.shape
@@ -141,7 +153,7 @@ def compute_conflit_md(segments: gpd.GeoDataFrame, walk_tif: str, bike_tif: str,
     geoms = np.asarray(seg.geometry.values)
     n = len(geoms)
     lengths = shapely.length(geoms)
-    est_partage = seg["infra_cyclable"].astype(str).isin(partage).to_numpy()
+    est_partage = seg[col].astype(str).isin(partage).to_numpy()
 
     def _pix(xs, ys):
         c, r = ~transform * (xs, ys)
@@ -187,7 +199,7 @@ def compute_conflit_md(segments: gpd.GeoDataFrame, walk_tif: str, bike_tif: str,
     if verbose:
         km = lengths / 1000
         sp = est_partage & ~np.isnan(score)
-        print(f"Segments partagés avec les piétons : {int(est_partage.sum()):,} ({km[est_partage].sum():,.0f} km) ; "
+        print(f"Segments partagés entre piétons et cyclistes : {int(est_partage.sum()):,} ({km[est_partage].sum():,.0f} km) ; "
               f"hors emprise des rasters (NaN) : {int(np.isnan(score).sum()):,}")
         print(f"  score > 0 : {int((score > 0).sum()):,} segments ({km[score > 0].sum():,.0f} km) ; "
               f"score moyen sur les partagés : {np.nanmean(score[sp]):.2f} ; score ≥ 0,7 : {km[score >= 0.7].sum():,.0f} km")
@@ -204,15 +216,10 @@ def compute_conflit_md(segments: gpd.GeoDataFrame, walk_tif: str, bike_tif: str,
 DEPENDS = ["segments"]
 
 
-def prepare_bike(run, row, ctx) -> gpd.GeoDataFrame:
+def prepare(run, row, ctx) -> gpd.GeoDataFrame:
     from lib import attributes_common as ac
     if len(ctx.files) < 2:
         raise ac.MissingSource(f"conflit_md : deux rasters attendus dans {run.col('file_name')} "
                                "(densité marche ; densité vélo)")
     walk_tif, bike_tif = (str(ac.require(p)) for p in ctx.files[:2])
-    return ac.on_segments(ctx, compute_conflit_md(ctx.segments, walk_tif, bike_tif, network="bike"))
-
-
-def prepare_walk(run, row, ctx):
-    from lib import attributes_common as ac
-    raise ac.NotReady("conflit_md marche : segments « partagés avec les vélos » à définir (décision en attente)")
+    return ac.on_segments(ctx, compute_conflit_md(ctx.segments, walk_tif, bike_tif, network=run.network))

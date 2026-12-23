@@ -1,18 +1,18 @@
 # Methodologie des attributs issus d'OSM et du reseau
 
-Ce document explicite les choix methodologiques des couches issues d'OpenStreetMap ou des reseaux prepares dans les notebooks du depot `projet-index-walk-bike-ge-gg`.
+Ce document explicite les choix methodologiques des couches issues d'OpenStreetMap ou des reseaux prepares dans les notebooks du depot `projet-index-walk-bike-gg`.
 
 Il complete le `README.md` en detaillant les attributs utilises pour les indices marche et velo. Il sert aussi de base pour controler de maniere systematique les fichiers de parametrage `Data/input/attributs/attributs_info_bike.xlsx` et `Data/input/attributs/attributs_info_walk.xlsx`.
 
 ## Statut du document
 
-Ce document est une documentation de travail avancee, mais il n'est pas exhaustif. Il couvre surtout les couches issues d'OpenStreetMap et les couches derivees du reseau. Les attributs provenant d'autres sources locales ou opendata doivent encore etre documentes avec leur source, leur millesime, leur perimetre, leur traitement et leurs limites. [À COMPLÉTER]
+Ce document est une documentation de travail avancee, mais il n'est pas exhaustif. Il couvre les couches issues d'OpenStreetMap, les couches derivees du reseau et, dans la section « Sources non OSM », les attributs tires d'autres donnees. Les points encore inconnus (producteur, millesime, conditions de diffusion) y sont signales par [À COMPLÉTER].
 
 Les hypotheses de score, d'agregation, de buffer et de sens d'impact doivent etre relues avec les classeurs d'attributs et les notebooks avant toute diffusion publique d'un resultat.
 
 Sources locales utilisees :
 
-- `Notebook/Step 0/0_1_walk.ipynb`, `0_1_bike.ipynb` : construction des reseaux marche et velo, classification des liens (code dans `lib/network_build.py`, `lib/osm_classify_walk.py`, `lib/osm_classify_bike.py`).
+- `Notebook/Step 0/0_1_walk.ipynb`, `0_1_bike.ipynb` : construction des reseaux marche et velo, classification des liens (code dans `lib/network_build.py`, `lib/osm_infra.py`, `lib/osm_classify_walk.py`, `lib/osm_classify_bike.py`).
 - `Notebook/Step 0/0_2_walk.ipynb`, `0_2_bike.ipynb` : extraction des couches OSM attributaires, un GeoPackage par reseau (definitions dans `lib/osm_extract.py`).
 - `Notebook/Step 1/1_0_walk.ipynb`, `1_0_bike.ipynb` : segments de 50 m.
 - `Notebook/Step 1/1_1_walk.ipynb`, `1_1_bike.ipynb` : preparation de toutes les couches d'attributs, filtres et scores compris (`lib/prepare_attributes.py`, methode et parametres de chaque attribut dans `lib/attributes/<attribut>.py`), dont connectivite, pente et `step-1/vitesse_edges` (`lib/attributes/connectivite.py`, `lib/attributes/pente.py`, `lib/speed.py`).
@@ -24,12 +24,14 @@ Sources locales utilisees :
 Sont couverts ici :
 
 - les couches extraites directement d'OSM dans `osm_attributes.gpkg`;
-- les couches derivees du reseau OSM prepare, par exemple `piste`, `bande`, `vitesse_all_edges`, `connectivite`;
-- la couche `conflit_md`, calculee a partir de la relation geometrique entre reseau marche et reseau velo.
+- les couches derivees du reseau OSM prepare, par exemple `infra_cyclable`, `vitesse_edges`, `traversees`, `revetement`, `connectivite`;
+- l'attribut `conflit_md`, calcule a partir des densites de passage marche et velo;
+- les attributs non derives d'OSM (`bruit`, `temperature`, `air`, `canopee`, `environnement_ouvert_naturel`, `pente`, `accident`, `charge`, `eclairage`, `coupure`, `interaction_tram`), dans la section « Sources non OSM ».
 
 Ne sont pas documentees en detail dans cette version :
 
-- les couches SITG/opendata non derivees d'OSM ou du reseau, par exemple `accident`, `air`, `temperature`, `bruit`, `largeur_trottoir`, `stationnement_genant`;
+- les attributs non disponibles pour GG (`largeur_trottoir`, `stationnement_genant`, `attente`);
+- la fabrication des couches en amont (bruit unifie, MNT, accidents, densites) : elle se fait dans les notebooks `0_1_bis_*` et `PANEL_LEMANIQUE` de `projet_pieton_gg`, hors de ce depot;
 - les ponderations finales d'indice, qui relevent des notebooks d'indexation;
 - les controles de qualite exhaustifs de completude OSM.
 
@@ -41,7 +43,7 @@ La valeur `True` dans les tags OSM signifie : recuperer tous les objets pour les
 
 Les couches sont exportees dans un GeoPackage, en conservant `geometry`, un identifiant OSM si disponible (`osmid`, `id`, `fid` ou `edge_id`) et les colonnes utiles declarees dans les definitions de couche.
 
-Les agregations aval sur le reseau utilisent principalement `extract_buffer_feature` :
+Les agregations aval sur le reseau (`how_<T>` de l'Excel) utilisent principalement `extract_buffer_feature` :
 
 - `presence` : 1 si au moins un objet intersecte le buffer du segment, sinon 0.
 - `count` : nombre d'objets intersectant le buffer.
@@ -50,6 +52,21 @@ Les agregations aval sur le reseau utilisent principalement `extract_buffer_feat
 - `length_ratio` : longueur de lignes intersectant le buffer divisee par la longueur du segment, bornee entre 0 et 1.
 - `area_ratio` : surface de polygones dans le buffer divisee par la surface du buffer, bornee entre 0 et 1.
 - `raster` : moyenne de points echantillonnes representant une source raster.
+- `max` : valeur maximale d'une colonne numerique dans le buffer.
+- `count_rectangle` : nombre de points dans un rectangle oriente le long du segment (demi-largeur `buffer_size_<T>`, segment prolonge de `extend_m_<T>` a chaque bout).
+
+D'autres methodes n'utilisent pas de buffer rond (`lib/apply_attributes.py`) :
+
+- `edge_join` : le segment prend la valeur calculee pour lui en 1_1 (jointure sur `segment_id`) ou celle de sa propre arete (jointure sur `u`, `v`, `key`). `buffer_size_<T>` ne sert alors qu'au nom de la colonne.
+- `rectangle_weighted_mean` : moyenne de lignes ponderee par leur longueur dans un rectangle a extremites plates; les lignes trop obliques sont ecartees.
+- `weighted_length` : moyenne de carreaux raster ponderee par la longueur du segment dans chaque carreau.
+- `derived` : calcule a la fin de 2_2 a partir d'autres colonnes (`traversees`, `coupure`).
+
+**Valeurs manquantes.** Le traitement en 2_2 depend de la methode :
+
+- `raster`, `mean`, `edge_join`, `weighted_length`, `rectangle_weighted_mean` : un segment sans donnee reste NaN. 3_1 applique ensuite `missing_value_strategy` (Excel).
+- `presence`, `count`, `count_rectangle`, `sum`, `max`, `length_ratio`, `area_ratio` : 0, car il n'y a rien a proximite. Il n'y a jamais de NaN; la strategie de l'Excel est sans effet et peut valoir `sans_objet`.
+- `derived` : NaN selon l'attribut (vitesse inconnue, giratoire).
 
 Les champs `filtered` crees en 1_1 (`lib/attributes/<attribut>.py`) permettent de ne retenir que les objets pertinents pour l'attribut final. Les classeurs `attributs_info_*.xlsx` appliquent ensuite `filter_column = filtered` et `filter_values = 1` pour la plupart des attributs.
 
@@ -57,44 +74,46 @@ Les champs `filtered` crees en 1_1 (`lib/attributes/<attribut>.py`) permettent d
 
 | Couche | Geometrie | Source | Tags principaux | Usage aval observe |
 |---|---:|---|---|---|
-| `borne_reparation` | point | OSM | `amenity=bicycle_repair_station` | bike, equipement, count |
-| `stationnement_velo` | point | OSM | `amenity=bicycle_parking` | bike, equipement, score capacite ou parking abrite |
+| `borne_reparation` | point | OSM | `amenity=bicycle_repair_station` | bike, `lieu_reparation` |
+| `stationnement_velo` | point | OSM | `amenity=bicycle_parking` | bike, equipement, score capacite et abri, max |
 | `location` | point | OSM | `amenity=bicycle_rental` | bike, equipement, count |
-| `service_velo` | point | OSM | `shop=bicycle` | bike, equipement, count |
+| `service_velo` | point | OSM | `shop=bicycle` | bike, `lieu_reparation` |
 | `fontaine` | point | OSM | `amenity=drinking_water|fountain` | walk, attractivite, count |
-| `banc` | point | OSM | `amenity=bench` | walk, commodite, count |
-| `toilette` | point | OSM | `amenity=toilets` | walk, commodite, count |
+| `banc` | point | OSM | `amenity=bench` | walk, commodite, presence |
+| `toilette` | point | OSM | `amenity=toilets` | walk, commodite, presence |
 | `transport_public` | point | OSM | `highway=bus_stop`, `railway=station|halt|tram_stop`, `amenity=bus_station`, `public_transport=station` | walk, attribut `tp`, presence |
 | `amenite` | point | OSM | `amenity=*` | bike/walk, filtre selon familles d'amenites |
 | `crossing` | point | OSM | `crossing=*` | couche informative, noeuds/traversees |
 | `traffic_signals` | point | OSM | `highway=traffic_signals` | couche informative, noeuds |
 | `barrier` | point | OSM | `barrier=*` | couche informative, accessibilite |
 | `traffic_calming_point` | point | OSM | `traffic_calming=*` | couche informative, apaisement |
-| `chemin` | ligne | OSM | `highway=path` | walk, infrastructure, presence |
-| `revetement` | ligne | OSM | `surface=*` | bike, infrastructure, score surface |
+| `chemin` | ligne | OSM | `highway=path|track` | walk, infrastructure, presence |
+| `revetement` | ligne | OSM | `surface=*` | couche informative; l'attribut `revetement` est calcule sur les segments |
 | `etat_chaussee` | ligne | OSM | `smoothness=*` | couche informative, qualite de roulement |
-| `eclairage` | ligne | OSM | `lit=*` | bike/walk, securite ou commodite |
-| `largeur` | ligne | OSM | `width=*` | bike, infrastructure, encore peu exploite |
-| `pente` | ligne | OSM | `incline=*` | couche OSM indicative, distincte de la pente raster/opendata |
+| `eclairage` | ligne | OSM | `lit=*` | couche informative; l'attribut `eclairage` vient du raster SITG (voir « Sources non OSM ») |
+| `largeur` | ligne | OSM | `width=*` | couche informative, non utilisee |
+| `pente` (bike), `topographie_osm` (walk) | ligne | OSM | `incline=*` | couche informative; l'attribut `pente` vient du MNT |
 | `giratoire` | ligne | OSM | `junction=roundabout` | bike, infrastructure, count |
 | `lac_cours_deau` | ligne/polygone | OSM | `waterway=*`, `natural=water`, `water=*`, `waterway=riverbank` | bike `eau`, walk `lac_cours_deau`, presence |
-| `canopee` | polygone | OSM | `landuse=forest`, `natural=wood` | bike/walk, area_ratio |
+| `canopee` | polygone | OSM | `landuse=forest`, `natural=wood` | couche informative; l'attribut `canopee` vient de la couverture du sol SITG |
 | `espaces_ouverts` | polygone | OSM | `leisure=park|playground`, `landuse=recreation_ground`, `amenity=grave_yard` | walk, presence |
-| `landuse_env` | polygone | OSM | valeurs selectionnees de `landuse=*` | bike `alentours`, area_ratio |
+| `landuse_env` | polygone | OSM | valeurs selectionnees de `landuse=*` | couche informative, non utilisee (ancien attribut `alentours`) |
 
 ## Synthese des couches reseau
 
-| Couche | Geometrie | Source | Calcul principal | Usage aval observe |
-|---|---:|---|---|---|
-| `piste` | ligne | `bike_edges_graph.geojson` | filtre `infra_bike=piste_cyclable` ou tags `cycleway=*track/separated` | bike, `length_ratio` |
-| `bande` | ligne | `bike_edges_graph.geojson` | filtre `infra_bike=bande_cyclable` ou tags `cycleway=*lane/advisory/shared` | bike, `length_ratio` |
-| `vitesse` | ligne | `bike_edges_graph.geojson` ou OSM fallback | objets avec `maxspeed` | couche brute, distincte de `vitesse_all_edges` |
-| `vitesse_all_edges` | ligne | reseau prepare | `speed_kph` calcule par tags de vitesse puis fallback par type de voie | bike/walk, vitesse et zones apaisees |
-| `zone_apaisee` | ligne | `step-1/vitesse_edges` | filtre `5 < speed_kph < 30` en 1_1 (`lib/attributes/zone_apaisee.py`) | bike/walk, favorable |
-| `vitesse_motorisee` | ligne | `vitesse_all_edges` | filtre `speed_kph > 25` | bike, defavorable |
-| `zone_pietonne` | ligne | `vitesse_all_edges` pour GG | filtre actuel `5 < speed_kph < 30`; en version GE, source SITG zone pietonne | walk, favorable |
-| `connectivite` | ligne | segment de reseau | `conn_branching_in_buffer` dans un buffer local | bike/walk, favorable |
-| `conflit_md` | point | croisement reseau marche/reseau velo | intersections et espaces partages, score de severite | bike/walk, defavorable |
+| Couche ou attribut | Source | Calcul principal | Usage |
+|---|---|---|---|
+| `infra_cyclable` | `step-0/bike_edges_graph` | classe d'amenagement (OSM et schema cyclable) convertie en score | bike, favorable, `edge_join` |
+| `vitesse_edges` | `step-0/{network}_edges_graph` et tache urbaine | `speed_kph` par troncon (`lib/speed.py`) | couche intermediaire de `step-1` |
+| `vitesse` | `vitesse_edges` | `speed_kph`, moyenne | walk, defavorable |
+| `vitesse_motorisee` | `vitesse_edges` | `speed_kph` converti en score par paliers | bike, favorable (score) |
+| `zone_apaisee` | `vitesse_edges` | filtre `5 < speed_kph < 30` | walk, hors indice GG |
+| `zone_pietonne` | couches OSM `zone_pietonne_edge` et `zone_pietonne_area` | union des lignes (buffer 1 m) et des aires pietonnes | walk, hors indice GG |
+| `traversees` | noeuds de traversee OSM et `vitesse_edges` | besoin selon la vitesse x offre de traversees | walk, favorable, `derived` |
+| `revetement` | segments velo et `tracktype` OSM | 5 classes de surface converties en score | bike, favorable, `edge_join` |
+| `connectivite` | segments | `conn_branching_in_buffer` | walk, favorable (bike : hors indice) |
+| `conflit_md` | densites marche et velo du Panel Lemanique, `infra_cyclable` (velo) ou `espace_partage` (marche) | carte bivariee sur les espaces partages | walk, bike, defavorable |
+| `piste`, `bande`, `vitesse` (couches de 0_2 velo) | `step-0/bike_edges_graph` | filtres sur `infra_bike`, `cycleway*`, `maxspeed` | couches informatives, remplacees par `infra_cyclable` et `vitesse_edges` |
 
 ## Fiches methodologiques
 
@@ -110,7 +129,7 @@ Colonnes conservees : `amenity`, `access`.
 
 Filtrage aval : tous les objets sont conserves (`filtered = 1`).
 
-Agregation observee dans `attributs_info_bike.xlsx` : point, `count`, buffer 50 m, impact favorable.
+Usage : entree de l'attribut `lieu_reparation` (voir plus bas), plus d'attribut propre.
 
 Limites : depend fortement de la contribution OSM; la qualite effective de l'equipement n'est pas controlee.
 
@@ -124,11 +143,9 @@ Hypothese : la presence de stationnement velo est favorable. La capacite renseig
 
 Colonnes conservees : `amenity`, `access`, `capacity`, `covered`, `bicycle_parking`.
 
-Filtrage aval : tous les objets sont conserves pour `stationnement_velo`. Le champ `capacity` est converti en `capacity_num`; le score vaut `capacity_num`, avec fallback a 1 si la capacite manque ou vaut 0.
+Filtrage aval : tous les objets sont conserves. Score = 0.8 x min(places, 20) / 20, plus 0.2 si le parking est abrite (`covered=yes` ou `bicycle_parking=shed`). Une capacite manquante ou nulle compte pour 1 place. L'ancien attribut `parking_abris` est integre a ce score.
 
-Cas derive : `parking_abris` utilise la meme couche source, avec filtre `covered == "yes"`.
-
-Agregation observee : point, `sum` de `score`, buffer 30 m pour `stationnement_velo`; point, `count`, buffer 25 m pour `parking_abris`.
+Agregation observee : point, `max` de `score`, buffer 30 m : le segment prend le meilleur parking a proximite.
 
 Limites : `capacity` et `covered` sont souvent incomplets dans OSM; les stationnements prives peuvent etre inclus si `access` n'est pas renseigne ou filtre.
 
@@ -158,11 +175,19 @@ Hypothese : les commerces et services velo sont favorables a l'usage cyclable.
 
 Colonnes conservees : `shop`, `name`, `operator`, `service:bicycle:repair`, `service:bicycle:sales`, `service:bicycle:rental`, `service:bicycle:pump`.
 
-Filtrage aval : tous les objets sont conserves.
-
-Agregation observee : point, `count`, buffer 25 m, impact favorable.
+Usage : entree de l'attribut `lieu_reparation`, sauf les magasins avec `service:bicycle:repair=no`.
 
 Limites : la couche ne verifie pas l'etendue effective des services; certains magasins peuvent vendre des velos sans offrir de reparation.
+
+### `lieu_reparation`
+
+Source : couches OSM `service_velo` (magasins) et `borne_reparation` (bornes en libre-service).
+
+Calcul par segment (`lib/attributes/lieu_reparation.py`) : distance euclidienne au lieu le plus proche de chaque type, score `max(0, 1 - d / 1000 m)`, puis maximum des deux types (poids 1 chacun). Une decroissance exponentielle est disponible en option (`DECROISSANCE`).
+
+Agregation observee bike : `edge_join`, impact favorable.
+
+Limites : distance a vol d'oiseau, pas sur le reseau; horaires non pris en compte; depend de la completude d'OSM.
 
 ### `fontaine`
 
@@ -176,7 +201,7 @@ Colonnes conservees : `amenity`, `name`, `operator`, `access`.
 
 Filtrage aval : tous les objets sont conserves.
 
-Agregation observee dans `attributs_info_walk.xlsx` : point, `count`, buffer 50 m, impact favorable.
+Agregation observee dans `attributs_info_walk.xlsx` : point, `count`, buffer 100 m, impact favorable.
 
 Limites : `fountain` ne garantit pas toujours l'eau potable; `drinking_water` est plus explicite. Un filtrage plus strict pourrait separer les deux cas.
 
@@ -192,7 +217,7 @@ Colonnes conservees : `amenity`, `backrest`, `covered`.
 
 Filtrage aval : tous les objets sont conserves.
 
-Agregation observee : point, `count`, buffer 10 m, impact favorable.
+Agregation observee : point, `presence`, buffer 100 m, impact favorable.
 
 Limites : OSM ne garantit ni l'etat, ni l'accessibilite, ni l'ombre effective.
 
@@ -208,7 +233,7 @@ Colonnes conservees : `amenity`, `access`, `wheelchair`, `fee`, `opening_hours`.
 
 Filtrage aval : tous les objets sont conserves.
 
-Agregation observee : point, `count`, buffer 10 m, impact favorable.
+Agregation observee : point, `presence`, buffer 100 m, impact favorable.
 
 Limites : l'ouverture, le cout, l'accessibilite PMR et la qualite sont partiellement renseignes seulement.
 
@@ -242,7 +267,7 @@ Colonnes conservees : `amenity`, `name`, `operator`, `access`.
 
 Filtrages aval observes :
 
-- attribut bike `amenite` : conserve notamment `restaurant`, `cafe`, `bar`, `pub`, `fast_food`, `ice_cream`, `biergarten`, `bank`, `atm`, `bureau_de_change`, `cinema`, `theatre`, `nightclub`, `casino`, `marketplace`, `vending_machine`;
+- attribut bike `amenite` : reprend volontairement la famille de commerces du `rez_actif` marche, notamment `restaurant`, `cafe`, `bar`, `pub`, `fast_food`, `ice_cream`, `biergarten`, `bank`, `atm`, `bureau_de_change`, `cinema`, `theatre`, `nightclub`, `casino`, `marketplace`, `vending_machine`;
 - attribut walk `amenite` : conserve notamment sante, education, culture, culte, services publics et certains equipements sociaux (`hospital`, `clinic`, `doctors`, `dentist`, `pharmacy`, `school`, `library`, `museum`, `place_of_worship`, `police`, etc.);
 - attribut walk `rez_actif` : conserve une famille plus orientee rez-de-chaussee actif (`restaurant`, `cafe`, `bar`, `pub`, `fast_food`, `bank`, `atm`, `cinema`, `theatre`, `marketplace`, etc.).
 
@@ -260,7 +285,7 @@ Hypothese : les passages pietons sont des elements structurants de franchissemen
 
 Colonnes conservees : `crossing`, `crossing:markings`, `crossing:signals`.
 
-Usage actuel : couche informative extraite dans `0_2`; les traverses synthetiques du reseau marche sont plutot construites dans `0_1` a partir des noeuds `highway=crossing`.
+Usage actuel : couche informative extraite dans `0_2`; l'attribut `traversees` utilise les noeuds `highway=crossing` exportes par 0_1 (`step-0/crossing_nodes`).
 
 Limites : les traverses marquees au sol peuvent etre incompletes dans OSM; la qualite et la regulation du franchissement ne sont pas deduites automatiquement.
 
@@ -310,38 +335,35 @@ Limites : ne remplace pas une couche officielle de moderation du trafic; les dis
 
 Source : OSM pour GG; sources SITG possibles pour GE selon `attributs_info_walk.xlsx`.
 
-Tags OSM : `highway=path`.
+Tags OSM : `highway=path|track`.
 
 Hypothese : les chemins et sentiers constituent des supports de marche distincts du reseau routier ordinaire.
 
-Colonnes conservees : `highway`.
+Colonnes conservees : `highway`, `tracktype`, `surface`.
 
-Filtrage aval GG : `highway == "path"`.
+Filtrage aval GG : `highway` dans `path`, `track` (`HIGHWAY_KEPT` dans `lib/attributes/chemin.py`).
 
 Agregation observee walk : ligne, `presence`, buffer 1 m, impact favorable.
 
-Limites : `path` peut couvrir des situations tres differentes : sentier, chemin non revetu, liaison mixte, chemin rural. Il faudrait documenter separement l'effet de `surface`, `smoothness`, `segregated` et `bicycle`.
+Limites : `path` et `track` peuvent couvrir des situations tres differentes : sentier, chemin non revetu, liaison mixte, chemin rural. Il faudrait documenter separement l'effet de `surface`, `smoothness`, `segregated` et `bicycle`.
 
 ### `revetement`
 
-Source : OSM.
+Source : OSM, attribut bike calcule sur chaque segment (`lib/attributes/revetement.py`).
 
-Tags : `surface=*`.
+Regle, le premier tag present l'emporte : `surface` explicite, sinon `tracktype` (lu dans l'extrait OSM `network`), sinon classe deduite du type de voie `highway`.
 
-Hypothese : les surfaces lisses et dures sont favorables a la cyclabilite; les surfaces non revetues ou irregulieres sont moins favorables.
+| Classe | Score | `surface` (principales valeurs) | `tracktype` | `highway` sans tag |
+|---|---:|---|---|---|
+| 1 lisse | 1 | `asphalt`, `concrete`, `paved`, `chipseal`, `metal` | `grade1` | routes, `residential`, `living_street`, `cycleway`, `service` |
+| 2 revetu irregulier | 0.8 | `paving_stones`, `concrete:plates`, `concrete:lanes`, `bricks`, `wood` | - | `footway`, `pedestrian` |
+| 3 stabilise | 0.6 | `compacted`, `fine_gravel` | `grade2` | - |
+| 4 meuble ou cahoteux | 0.3 | `gravel`, `pebblestone`, `unpaved`, `sett`, `cobblestone`, `grass_paver`, `woodchips` | `grade3` | `path`, `track` |
+| 5 naturel ou difficile | 0 | `ground`, `dirt`, `earth`, `grass`, `mud`, `sand`, `rock` | `grade4`, `grade5` | `steps`, `bridleway` |
 
-Colonnes conservees : `surface`.
+Agregation observee bike : `edge_join` de `revetement_score`, impact favorable.
 
-Score aval `surface_score` :
-
-- 1 : `asphalt`, `concrete`, `concrete:plates`, `concrete:lanes`;
-- 0 : `paved`, `paving_stones`, `sett`, `metal`, `wood`, `fine_gravel`, `compacted`, `gravel`, `pebblestone`, `ground`, `dirt`, `earth`, `grass`, `grass_paver`, `sand`, `rock`, `unpaved`, `woodchips`.
-
-Filtrage aval : seuls les objets avec `surface_score == 1` sont retenus.
-
-Agregation observee bike : ligne, `sum` de `surface_score`, buffer 10 m, impact favorable.
-
-Limites : la distinction actuelle est stricte. `paved` est mis a 0 alors qu'il peut etre favorable dans certains contextes; ce choix devrait etre confirme.
+Limites : une part importante des classes est deduite du type de voie, surtout pour les `path`; l'etat de la chaussee (`smoothness`) n'est pas pris en compte.
 
 ### `etat_chaussee`
 
@@ -357,23 +379,11 @@ Usage actuel : couche extraite mais pas identifiee comme attribut final dans les
 
 Limites : couverture OSM souvent faible; necessite une table de correspondance vers un score avant integration dans l'indice.
 
-### `eclairage`
+### `eclairage` (couche OSM)
 
-Source : OSM.
+Source : OSM, `lit=*`. Couche informative extraite en 0_2.
 
-Tags : `lit=*`.
-
-Hypothese : l'eclairage public est favorable au sentiment de securite et a la praticabilite nocturne.
-
-Colonnes conservees : `lit`.
-
-Filtrage aval bike : `lit == "yes"`.
-
-Filtrage aval walk : dans le notebook walk actuel, tous les objets charges sont conserves; a harmoniser avec le filtrage bike si l'objectif est de ne garder que `lit=yes`.
-
-Agregations observees : bike ligne `length_ratio`, buffer 10 m; walk ligne `presence`, buffer 10 m. Impact favorable.
-
-Limites : `lit=yes` ne mesure ni intensite, ni regularite, ni qualite de l'eclairage. Les valeurs `automatic`, `limited`, `no` ou non renseignees doivent etre traitees explicitement si disponibles.
+L'attribut `eclairage` de l'indice n'utilise pas cette couche, ni en marche ni en velo : il vient du raster SITG (voir « Sources non OSM »).
 
 ### `largeur`
 
@@ -385,21 +395,17 @@ Hypothese : une largeur plus importante peut etre favorable, sous reserve de sav
 
 Colonnes conservees : `width`.
 
-Usage actuel : couche extraite; attribut bike `largeur` present dans le classeur mais `include_in_index=false` et commentaire "peu d'info".
+Usage actuel : couche extraite, sans attribut correspondant dans les classeurs GG.
 
 Limites : semantique variable selon le type de voie; couverture probablement insuffisante pour un score robuste sans nettoyage approfondi.
 
-### `pente`
+### `incline` (couches `pente` et `topographie_osm`)
 
-Source OSM directe : `incline=*`.
+Source : OSM, `incline=*`. Couche informative extraite en 0_2 (`pente` pour le velo, `topographie_osm` pour la marche).
 
-Hypothese : les pentes fortes sont defavorables a la marche et au velo.
+L'attribut `pente` de l'indice n'utilise pas cette couche : il est calcule a partir du MNT (voir « Sources non OSM »).
 
-Colonnes conservees : `incline`.
-
-Important : le `pente` OSM de `0_2` est indicatif. Dans les classeurs, l'attribut final `pente` pointe plutot vers une source topographique/raster (`pente_2056.tif`) ou une couche reseau preparee selon le territoire.
-
-Limites : `incline=*` est tres incomplet dans OSM et peut etre exprime en pourcentage, degres ou valeurs textuelles (`up`, `down`). La pente fiable doit rester calculee a partir d'un MNT ou d'une couche topographique controlee.
+Limites : `incline=*` est tres incomplet dans OSM et peut etre exprime en pourcentage, degres ou valeurs textuelles (`up`, `down`).
 
 ### `giratoire`
 
@@ -431,31 +437,21 @@ Colonnes conservees : `natural`, `water`, `name`, `waterway`.
 
 Filtrage aval GG : tous les objets sont conserves.
 
-Agregations observees : bike attribut `eau`, polygone `presence`, buffer 50 m; walk attribut `lac_cours_deau`, polygone `presence`, buffer 50 m.
+Agregations observees : bike attribut `eau`, polygone `presence`, buffer 50 m; walk attribut `lac_cours_deau`, polygone `presence`, buffer 100 m.
 
 Limites : melange lignes et polygones; les petits fosses ou canaux techniques peuvent etre inclus si `waterway` est present.
 
-### `canopee`
+### `canopee` (couche OSM)
 
-Source : OSM.
+Source : OSM, `landuse=forest`, `natural=wood`. Couche informative extraite en 0_2.
 
-Tags : `landuse=forest`, `natural=wood`.
-
-Hypothese : les zones boisees sont un proxy de canopee, d'ombre et de confort thermique.
-
-Colonnes conservees : `landuse`, `natural`, `name`.
-
-Filtrage aval : tous les objets sont conserves.
-
-Agregations observees : polygone, `area_ratio`, buffer 25 m bike et 30 m walk, impact favorable.
-
-Limites : ne mesure pas la canopee urbaine fine, les arbres d'alignement ou l'ombre effective. Les couches SITG de canopee sont plus appropriees lorsqu'elles existent.
+L'attribut `canopee` de l'indice n'utilise pas cette couche : il vient de la couverture du sol SITG (voir « Sources non OSM »).
 
 ### `espaces_ouverts`
 
 Source : OSM pour GG; source SITG possible pour GE dans le classeur walk.
 
-Tags OSM : `leisure=park|playground`, `landuse=recreation_ground`, `amenity=grave_yard`.
+Tags OSM : `leisure=park|playground`, `landuse=recreation_ground`, `amenity=grave_yard`; pour la marche, `place=islet|square` en plus.
 
 Hypothese : les parcs, places de jeux, terrains de recreation et cimetieres accessibles constituent des espaces ouverts favorables a la marche.
 
@@ -467,21 +463,11 @@ Agregation observee walk : polygone, `presence`, buffer 1 m, impact favorable.
 
 Limites : `amenity=grave_yard` est inclus comme espace ouvert potentiellement vert, mais son accessibilite et son usage ne sont pas equivalents a un parc. Le champ `access` devrait etre exploite pour exclure certains espaces non accessibles.
 
-### `landuse_env` / attribut bike `alentours`
+### `landuse_env`
 
-Source : OSM.
+Source : OSM, `landuse=forest|grass|meadow|recreation_ground|residential|cemetery|allotments|commercial|retail|industrial|construction|railway`.
 
-Tags : `landuse=forest|grass|meadow|recreation_ground|residential|cemetery|allotments|commercial|retail|industrial|construction|railway`.
-
-Hypothese : l'environnement immediat du segment influe sur le confort et l'attractivite. Dans l'etat actuel, seules certaines valeurs agreables sont retenues pour l'attribut `alentours`.
-
-Colonnes conservees : `landuse`, `name`.
-
-Filtrage aval `alentours` : conserve `forest`, `grass`, `meadow`, `recreation_ground`.
-
-Agregation observee bike : polygone, `area_ratio`, buffer 50 m, impact favorable.
-
-Limites : les classes defavorables (`industrial`, `construction`, `railway`, etc.) sont extraites mais non utilisees dans ce filtrage favorable. Une version plus complete pourrait produire deux scores distincts : environnement favorable et environnement defavorable.
+Usage actuel : couche informative. L'ancien attribut bike `alentours` n'est plus dans l'indice; les milieux ouverts sont couverts par `environnement_ouvert_naturel` (voir « Sources non OSM »).
 
 ## Reseaux marche et velo
 
@@ -501,12 +487,12 @@ Les operations de consolidation sont faites en `EPSG:2056` :
 
 Classes principales :
 
-- `walk_dedicated` : `highway` dans `footway`, `pedestrian`, `steps`, `corridor`, `platform`;
+- `walk_dedicated` : `highway` dans `footway`, `pedestrian`, `steps`, `corridor`, `platform`, et `highway=cycleway` si `foot` vaut `yes`, `designated` ou `permissive` (voies vertes et pistes ouvertes aux pietons);
 - `walk_path` : `highway=path`;
-- `walk_proxy_sidewalk` : axe routier avec trottoir explicite (`sidewalk=*` ou `footway=sidewalk`);
-- `walk_proxy_zone20` : axe routier en zone 20 ou avec `maxspeed <= 20`;
-- `crossing_synthetic` : traversee synthetique creee depuis les noeuds `highway=crossing`;
-- `platform_edge` : limite de polygone `public_transport=platform` convertie en ligne.
+- `walk_track` : `highway=track` (`TRACK_WALK_MODE`);
+- `sidewalk_proxy_road_axis` : axe routier utilise comme proxy de trottoir. `highway` dans `residential`, `living_street`, `service`, `unclassified`, `tertiary` (`path` et `track` aussi, deja couverts par les classes ci-dessus), avec un trottoir tague (`sidewalk=*`) ou une vitesse de 60 km/h au plus ou absente.
+
+Les quais (`public_transport=platform`) dessines en polygones sont ajoutes en `walk_dedicated`, sous la forme de leur axe long. Sont exclus des classes `walk_*` : `foot=no` et les acces prives sans autorisation pour les pietons. Ce filtre ne s'applique pas aux proxies de trottoir.
 
 Dans la version actuelle, un filtre supprime certains `sidewalk_proxy_road_axis` redondants avec des liens `walk_dedicated` proches :
 
@@ -519,6 +505,8 @@ Hypothese : les axes proxy sont utiles la ou le trottoir n'est pas cartographie 
 
 Limites : le filtre est geometrique; il ne verifie pas la lateralisaton exacte, la topologie fine, ni l'existence d'obstacles entre l'axe routier et le cheminement dedie.
 
+**Espaces partages avec les velos** : la colonne `espace_partage` du reseau marche vaut `voie_mixte`, `bike_pedestrian_area` ou `footway_designe`, et reste vide ailleurs. Elle est calculee en 0_1_walk a partir des tags OSM, avec les regles de `infra_bike` (`lib/osm_infra.py`, module commun aux deux reseaux). La marche ne lit donc aucune sortie du velo. Difference avec le velo : le schema cyclable d'agglomeration n'est pas applique, or il reclasse environ 21 km de `bike_pedestrian_area` en piste ou bande dans le reseau velo.
+
 ### Classification velo
 
 Classes principales :
@@ -528,80 +516,80 @@ Classes principales :
 - `bike_lane` : tags `cycleway*` contenant `lane` ou `advisory`;
 - `bike_shared` : tags `cycleway*` contenant `shared`;
 - `bike_path` ou `bike_path_designated` : `highway=path|track|bridleway`, selon `bicycle`;
-- `bike_pedestrian_area` : `highway=pedestrian` avec `bicycle=yes|designated|permissive`;
-- `bike_road` : voirie routiere partagee lorsque le velo n'est pas explicitement exclu;
-- `bike_busway` : `highway=bus_guideway` avec acces velo explicite.
+- `bike_pedestrian_area` : `highway=pedestrian|living_street`;
+- `bike_footway_designated` ou `bike_footway_allowed` : `highway=footway`, selon `bicycle`;
+- `bike_road` : voirie routiere partagee lorsque le velo n'est pas explicitement exclu.
 
-Mapping final `infra_bike` :
+Sont exclus : `bicycle=no|dismount`, `highway=service`, les acces prives et les autoroutes sans autorisation velo.
 
-- `piste_cyclable` : `bike_cycleway`, `bike_track`;
-- `bande_cyclable` : `bike_lane`, `bike_shared`;
-- `chemin` : `bike_path`, `bike_path_designated`;
-- `voie_spéciale` : `bike_pedestrian_area`, `bike_busway`;
-- `sur_chaussée` : `bike_road`;
-- `inconnu` : autres cas.
+Typologie `infra_bike` (tags OSM seuls), puis `infra_cyclable` (la classe de rang le plus haut entre `infra_bike` et le schema cyclable d'agglomeration, `cycling_schema` de territories.py). Scores dans `lib/attributes/infra_cyclable.py` :
+
+| Classe | Score | Regle OSM principale |
+|---|---:|---|
+| `piste_cyclable` | 1 | `highway=cycleway`, `cycleway*=track`, `path` designe velo et separe |
+| `bande_cyclable` | 0.7 | `cycleway*=lane` |
+| `voie_mixte` | 0.7 | `cycleway` avec `segregated=no`, `path` designe velo non separe |
+| `footway_designe` | 0.6 | `footway` avec `bicycle=designated` |
+| `contresens` | 0.5 | `cycleway*=opposite_lane|opposite_track` |
+| `partage_bus` | 0.5 | voies de bus ouvertes au velo (`share_busway`, `busway*`, `bus:lanes`) |
+| `accotement` | 0.5 | `cycleway*=shoulder` |
+| `bike_pedestrian_area` | 0.4 | zone pietonne, zone de rencontre ou `footway` autorise au velo |
+| `partage` | 0.3 | `track`, `path`, `bridleway` |
+| `chaussee_partagee` | 0.2 | `cycleway*=shared_lane` |
+| `bike_road` | 0 | route sans amenagement |
+
+Le schema d'agglomeration ne met pas en piste une route deja longee par une voie cyclable OSM dessinee a part, et ne surclasse ni `voie_mixte` ni `footway_designe`.
 
 Le sens velo `bike_direction` priorise `oneway:bicycle`, puis `oneway`, avec valeurs `oneway`, `reverse` ou `both`.
 
 ## Couches reseau derivees
 
-### `piste`
+### `piste`, `bande` et `vitesse` (couches de 0_2 velo)
 
-Source preferee : `bike_edges_graph.geojson`, produit par `0_1`.
+Couches filtrees dans `step-0/bike_edges_graph` (tags `cycleway*`, `infra_bike`, `maxspeed`). Elles restent dans `osm_attributes.gpkg` a titre informatif. Aucun attribut de l'indice GG ne les lit : `piste` et `bande` sont remplacees par `infra_cyclable`, `vitesse` par `vitesse_edges`.
 
-Filtre dans `0_2` :
+### `vitesse_edges` et attributs de vitesse
 
-- `infra_bike == "piste_cyclable"`;
-- ou `highway == "cycleway"`;
-- ou tags `cycleway`, `cycleway:left`, `cycleway:right`, `cycleway:both` contenant `track` ou `separated`.
+Source : `step-0/{network}_edges_graph` et tache urbaine du territoire (`urban_footprint` de territories.py), dilatee de 200 m. Code : `lib/speed.py`. Sortie : `step-1/vitesse_edges`, colonnes `speed_kph` et `vitesse_type` (origine de la valeur).
 
-Fallback OSM possible mais desactive par defaut dans `0_2` (`ALLOW_OSM_API_FALLBACK = False`).
+Regles, chacune ecrase la precedente :
 
-Agregation observee bike : ligne, `length_ratio`, buffer 10 m, impact favorable.
+1. base : 50 km/h si le milieu du troncon est dans la tache urbaine dilatee, 80 km/h sinon;
+2. type de route : `living_street` 20, `residential` et `service` 30 km/h;
+3. vitesse taguee : marche, vitesse de la chaussee de reference trouvee en 0_1; velo, tag de zone puis `maxspeed` numerique (le plus eleve des sens);
+4. voies sans voiture : 0 km/h (`vitesse_type = no_car`); `track` : 10 km/h (marche, seulement s'il n'y a pas de chaussee a proximite; velo, sauf vitesse taguee).
 
-Limites : depend de la classification amont `infra_bike`; les tags OSM heterogenes peuvent rendre la distinction piste/bande incertaine.
+Marche : la route de reference est l'arete elle-meme pour un proxy de trottoir, sinon la chaussee la plus proche (15 m au plus). Velo : c'est l'arete elle-meme.
 
-### `bande`
+Attributs :
 
-Source preferee : `bike_edges_graph.geojson`.
+- `vitesse` (walk) : `mean` de `speed_kph`, buffer 10 m, clip 50, defavorable;
+- `vitesse_motorisee` (bike) : score 1 a 0 km/h, 0.9 jusqu'a 20, 0.8 jusqu'a 30, 0.4 jusqu'a 50, 0.1 jusqu'a 80, 0 au-dela; `rectangle_weighted_mean`, demi-largeur 2 m, favorable;
+- `zone_apaisee` (walk) : filtre `5 < speed_kph < 30`, hors indice GG;
+- `zone_pietonne` (walk) : union des rues pietonnes (`highway=pedestrian`, buffer 1 m) et des aires pietonnes OSM, sans les acces prives; ne depend plus de la vitesse, hors indice GG.
 
-Filtre dans `0_2` :
+La source et le fichier indiques dans l'Excel pour `vitesse`, `zone_apaisee` et `vitesse_motorisee` ne sont pas lus : la couche vient du run.
 
-- `infra_bike == "bande_cyclable"`;
-- ou tags `cycleway`, `cycleway:left`, `cycleway:right`, `cycleway:both` contenant `lane`, `advisory` ou `shared`.
+Limites : vitesse reglementaire estimee, pas vitesse pratiquee; le rattachement a la chaussee la plus proche peut se tromper aux carrefours.
 
-Agregation observee bike : ligne, `length_ratio`, buffer 10 m, impact favorable.
+### `traversees` (marche)
 
-Limites : `shared` est classe avec les bandes dans la logique actuelle. Ce choix peut etre discute, car une voie partagee n'offre pas toujours le meme niveau de protection qu'une bande marquee.
+Sources : noeuds `highway=crossing` de 0_1 (`step-0/crossing_nodes.parquet`) et `vitesse_edges`. Code : `lib/attributes/n_traversees.py`, `n_traversees_feux.py` et `traversees.py`.
 
-### `vitesse` et `vitesse_all_edges`
+1. 1_1 : traversees retenues selon le tag `crossing` (`traffic_signals`, `uncontrolled`, `marked`, `zebra`, `unmarked` ou sans tag); a feux si `crossing=traffic_signals`.
+2. 2_2 : comptages `n_traversees` et `n_traversees_feux` par segment (`count_rectangle`, demi-largeur 10 m, prolongement 5 m), hors indice (`compute_step2_<T>` vrai).
+3. 2_2 : `traversees = 1 - besoin x (1 - offre)`.
 
-Deux couches doivent etre distinguees.
+| Vitesse (km/h) | Besoin | Offre |
+|---|---:|---|
+| 10 ou moins | 0 | sans effet |
+| plus de 10 a 30 | 0.3 | 1 s'il y a une traversee, sinon 0 |
+| plus de 30 a 50 | 0.7 | 1 avec feux, 0.5 sans feux, 0 sans traversee |
+| plus de 50 | 1 | 1 avec feux, 0.5 sans feux, 0 sans traversee |
 
-`vitesse` dans `0_2` :
+Une vitesse inconnue donne NaN. Impact favorable.
 
-- source preferee : `bike_edges_graph.geojson`;
-- filtre : presence de `maxspeed`;
-- tags de fallback OSM : `maxspeed=*`;
-- colonnes conservees : `highway`, `maxspeed`, `source:maxspeed`, `name`.
-
-`vitesse_all_edges` dans Step 1 :
-
-- source : `bike_edges_graph.geojson`;
-- calcule `speed_kph`;
-- priorite aux tags explicites `maxspeed:forward`, `maxspeed:backward`, `maxspeed`;
-- conversion mph si necessaire;
-- prise en compte de `zone:maxspeed` pour `CH:urban`, `CH:rural`, `CH:motorway`;
-- fallback par `highway`, par exemple `residential=30`, `service=20`, `living_street=20`, `pedestrian=10`, `footway/path/steps=5`;
-- fallback final a 30 km/h.
-
-Attributs derives :
-
-- `zone_apaisee` : filtre actuel `5 < speed_kph < 30`;
-- `vitesse_motorisee` : filtre actuel `speed_kph > 25`;
-- `zone_pietonne` pour GG : filtre actuel `5 < speed_kph < 30` dans le notebook walk, a clarifier car ce filtre capture plus largement les zones apaisees et pas seulement les zones pietonnes.
-
-Limites : la vitesse issue d'un fallback par type de voie est une approximation. Les zones pietonnes devraient idealement etre detectees par `highway=pedestrian`, `area:highway=pedestrian`, `access`, `motor_vehicle`, et non seulement par vitesse estimee.
+Limites : les feux tagues autrement que `crossing=traffic_signals` ne sont pas reconnus; la qualite de la traversee n'est pas prise en compte.
 
 ### `connectivite`
 
@@ -618,7 +606,7 @@ Dans `1_1_walk.ipynb` / `1_1_bike.ipynb` (`lib/attributes/connectivite.py`), le 
 - normalisation min-max puis decalage vers une plage positive;
 - les impasses (`conn_deadend_flag`) sont forcees a 0 pour le score final.
 
-Agregation observee dans les classeurs : ligne, `sum` de `conn_branching_in_buffer`, buffer 10 m bike et 7 m walk selon les tables inspectees, impact favorable.
+Agregation observee dans les classeurs : ligne, `sum` de `conn_branching_in_buffer`, buffer 10 m, clip 5 pour la marche, impact favorable. Pour le velo, l'attribut n'est pas dans l'indice GG.
 
 Hypothese : un segment proche de plusieurs embranchements offre plus d'alternatives cheminatoires et donc une meilleure connectivite locale.
 
@@ -626,47 +614,148 @@ Limites : l'indicateur mesure la structure geometrique/topologique du reseau, pa
 
 ### `conflit_md`
 
-Source : couche preparee `pedestrian_bike_conflicts.geojson`, exportee ensuite comme layer `conflit_md` dans `0_2`.
+Exposition aux conflits entre pietons et cyclistes sur les espaces partages. Code : `lib/attributes/conflit_md.py`. Cette methode remplace l'ancienne detection geometrique (`pedestrian_bike_conflicts`, croisements entre reseau marche et reseau velo), qui n'existe plus dans le depot.
 
-Le calcul n'est pas refait dans `0_2`; il est produit dans `0_1` par `detect_pedestrian_bike_conflicts(walk_edges_gdf_graph, bike_edges_gdf_graph, operation_crs)`.
+**Etat par reseau**
 
-Methode :
+- Velo : calcule et inclus dans l'indice. Espaces partages lus dans `infra_cyclable`.
+- Marche : methode codee le 23.12.2026, mais encore hors de l'indice : `include_in_index_GG` vaut `False` dans l'Excel au 23.12.2026. Espaces partages lus dans `espace_partage` (voir « Classification marche »).
 
-1. conversion des reseaux marche et velo en CRS metrique;
-2. recherche d'intersections geometriques entre les aretes velo et les aretes marche;
-3. si l'intersection est un point : creation d'un conflit `conflict_type = "intersection"`;
-4. si l'intersection est lineaire : creation d'un conflit `conflict_type = "shared_space"` avec geometrie au centroide de l'intersection;
-5. ajout d'espaces partages explicites : `highway=pedestrian` avec `bicycle=yes|designated`, classes comme `shared_pedestrian_area`.
+**Source** : deux rasters de densite de passage du Panel Lemanique, sur la meme grille (10 m, EPSG:2056), donnes dans cet ordre dans l'Excel : `density_all_walk.tif; density_all_bike.tif`.
 
-Colonnes produites :
+**Methode**
 
-- `conflict_type`;
-- `walk_class`;
-- `bike_infra`;
-- `severity`;
-- `geometry`.
+1. Chaque densite est ecretee au P99 de ses pixels non nuls, mise en echelle log sur 3 decades sous ce seuil, puis coupee en 3 classes egales (1 faible, 2 moyenne, 3 forte). En dessous, elle est negligeable.
+2. Les deux classes sont croisees en une classe bivariee. Un pixel significatif dans un seul mode prend la classe 1 dans l'autre.
+3. Un segment est partage si `infra_cyclable` (velo) ou `espace_partage` (marche) vaut `voie_mixte`, `bike_pedestrian_area` ou `footway_designe`. Son score est la moyenne de la grille de son reseau, lue tous les 2 m le long du segment.
+4. Un segment non partage vaut 0 : c'est une absence de conflit, pas une donnee manquante.
 
-Regle de severite dans `0_1` :
+Grille velo (le cycliste est gene par les pietons) :
 
-- `high` si `bike_infra == "sur_chaussée"` pour une intersection;
-- `medium` pour les autres intersections et les superpositions lineaires;
-- `low` pour les aires pietonnes partagees explicites.
+| | marche faible | marche moyenne | marche forte |
+|---|---:|---:|---:|
+| velo fort | 0 | 0.5 | 1 |
+| velo moyen | 0 | 0.35 | 0.7 |
+| velo faible | 0 | 0.1 | 0.2 |
 
-Filtrage et score aval :
+Grille marche (le pieton est gene par les velos) : transposee de la grille velo, derivee dans le code.
 
-- tous les conflits sont conserves (`filtered = 1`);
-- `severity_score = high:3, medium:2, low:1`;
-- agregation observee : point, `sum` de `severity_score`, buffer 25 m bike et 1 m walk pour GG selon les classeurs.
+| | marche faible | marche moyenne | marche forte |
+|---|---:|---:|---:|
+| velo fort | 0.2 | 0.7 | 1 |
+| velo moyen | 0.1 | 0.35 | 0.5 |
+| velo faible | 0 | 0 | 0 |
 
-Hypothese : une superposition ou intersection geometrique entre reseau marche et reseau velo signale un conflit potentiel d'usage, surtout lorsque le velo est sur chaussee ou dans une configuration partagee.
+Colonnes produites : `conflit_md_score`, `conflit_md_partage`, `conflit_md_classe`, `conflit_md_part_marche_forte`.
 
-Limites :
+**Agregation, marche et velo** : `edge_join` de `conflit_md_score`, impact defavorable, sans clip. Le buffer de l'Excel ne sert qu'au nom de la colonne. Un segment hors de l'emprise des rasters est NaN en 1_1 et le reste en 2_2. Choix assume (`zero_if_missing`) : 3_1 le compte sans conflit, donc avec la meilleure valeur (velo : 262 segments au 22.12.2026).
 
-- il s'agit de conflits potentiels, pas d'observations d'accidents ou de comportements;
-- la detection est geometrique et depend de la qualite/topologie des reseaux;
-- une intersection geometrique peut representer un croisement normal et amenage;
-- la severite ne tient pas compte des volumes pietons/velos, vitesses observees, largeur, visibilite, regulation ou priorites;
-- les conflits longitudinaux sont reduits au centroide de la superposition.
+**Parametres** en tete du module : `GRILLES` et `BIVARIEE_PARAMS` (un jeu par reseau; le classement log est le meme pour les deux), `PARTAGE_COL`, `STEP_M`. Les types d'espaces partages (`PARTAGE`) sont dans `lib/osm_infra.py`.
+
+**Limites**
+
+- les densites viennent d'un panel : peu de traces hors des centres et biais d'echantillon;
+- a 10 m, trottoir et chaussee voisins se melangent;
+- la largeur de l'espace partage et les vitesses ne sont pas prises en compte;
+- les seuils dependent du P99 et changent si les rasters sont recalcules;
+- la plupart des segments valent 0, et, en velo, `infra_cyclable` penalise deja ces amenagements.
+
+## Sources non OSM
+
+Valeurs relevees pour GG dans les deux Excel le 23.12.2026. Les Excel restent la reference des parametres. Les fichiers sont relatifs a `Data/input/`.
+
+| Attribut | Reseau | Fichier | Producteur | Methode `how`, buffer | Impact |
+|---|---|---|---|---|---|
+| `bruit` | walk, bike | `attributs/bruit/bruit_classes_grand_geneve.tif` | OFEV sonBASE, ORHANE | `raster`, 100 m | defavorable |
+| `temperature` | walk, bike | `attributs/temperature/GrandGeneve_Landsat8_9_SummerMean_LST_2025.tif` | Landsat 8/9 | `raster`, 100 m walk, 250 m bike | defavorable |
+| `air` | walk, bike | `attributs/air/NO2_Extraction_2025.tif` | [À COMPLÉTER] | `raster`, 3000 m walk, 750 m bike | defavorable |
+| `canopee` | walk, bike | `attributs/canopee/SIPV_MN_CARTO_GG.gpkg` | SITG | `area_ratio`, 30 m walk, 25 m bike | favorable |
+| `environnement_ouvert_naturel` | walk, bike | `attributs/canopee/SIPV_MN_CARTO_GG.gpkg` | SITG | `area_ratio`, 30 m | favorable |
+| `pente` | walk, bike | `attributs/topographie/mnt_gg_2m.tif` | swisstopo, IGN | `edge_join` | defavorable |
+| `accident` | walk | `attributs/accident/accidents_pieton_GG_2021_2025.gpkg` | OFROU, BAAC | `count`, 150 m | defavorable |
+| `accident` | bike | `attributs/accident/accidents_velo_GG_2021_2025.gpkg` | OFROU, BAAC | `count`, 100 m | defavorable |
+| `charge` | walk | `attributs/charge/density_car_all_GG.tif` | Panel Lemanique | `weighted_length` | defavorable |
+| `charge` | bike | `attributs/charge/PLAN_CHARGES_TI_JOUR_ETAT_ACTUEL_link.shp` | OFROU, modele de trafic | `rectangle_weighted_mean`, 15 m | defavorable |
+| `eclairage` | walk, bike | `attributs/eclairage/AGGLO_VISIBILITE_ECLAIRAGE.tif` | SITG | `edge_join` | favorable |
+| `conflit_md` | walk, bike | `attributs/conflit_md/density_all_walk.tif; density_all_bike.tif` | Panel Lemanique | `edge_join` | defavorable |
+| `coupure` | bike | `network_agreg/AGGLO_HIERARCHIE_ROUTE.gpkg` | SITG | `derived`, 10 m | defavorable |
+| `interaction_tram` | bike | `attributs/tram/` (3 fichiers) | SITG et saisie manuelle | `edge_join` | defavorable |
+
+Un shapefile doit etre copie avec ses fichiers annexes (`.dbf`, `.shx`, `.prj`, `.cpg`). Une description de l'origine de plusieurs couches se trouve dans `projet_pieton_gg` (`registre_hypotheses_cyclabilite.md` et notebooks `0_1_bis_*`).
+
+### `bruit`
+
+- **Source** : raster unique de 10 m en classes ORHANE 1 a 7, assemble hors de ce depot (`0_1_bis_bruit_unifie.ipynb` de `projet_pieton_gg`). France : indicateur multibruit ORHANE 2023 (route, fer, aerien; ATMO Auvergne-Rhone-Alpes, Acoucite, Cerema). Suisse : **bruit routier de jour seul** (sonBASE, OFEV, etat 2021) dans le fichier en place depuis le 23.12.2026, produit avec `CH_MULTIBRUIT = False`. Avec `CH_MULTIBRUIT = True`, le notebook combine route, fer et aerien (OFAC), de jour et de nuit, comme ORHANE. Maximum des deux pays a la frontiere.
+- **Absences de donnee** : dans le perimetre, un pixel sans valeur recoit la classe 1, la plus calme (`ABSENCE_CLASSE = 1`, 15,5 % du perimetre, surtout en Suisse et sur le lac). Hors perimetre : 0, lu comme sans donnee.
+- **Preparation** : un point par pixel, tous les pixels pour la marche, un sur deux en x et en y pour le velo. `bruit_norm = (classe - 1) / 6`. Le fichier doit etre le raster `.tif`, pas le `.gpkg`. Un segment encore sans donnee : moyenne en marche (`mean_if_missing`), NaN en velo (`keep_nan`).
+- **Limites** : Suisse et France ne mesurent pas la meme chose tant que la Suisse n'a que la route de jour (ni fer, ni avion, ni nuit); le niveau suisse Lr est assimile a un Lden; la classe 1 melange « calme » et « pas de donnee » dans les deux pays; la normalisation suppose des ecarts egaux entre classes.
+- **Mentions** : OFEV sonBASE, et ATMO Auvergne-Rhone-Alpes / Acoucite / Cerema (ORHANE, licence ODbL). Ajouter l'OFAC avec la version multibruit.
+
+### `temperature`
+
+- **Source** : temperature de surface Landsat 8/9, moyenne de l'ete 2025, en degres Celsius. Script d'extraction de 2025 non retrouve [À COMPLÉTER].
+- **Preparation** : un point par pixel garde. Marche : un pixel valide sur 10. Velo : une ligne sur 2 et une colonne sur 3. Clip a 40.
+- **Limites** : temperature de surface, pas de l'air; une seule saison; le buffer lisse l'effet de l'ombre locale.
+
+### `air`
+
+- **Source** : raster de NO2, colonne en mol/m2, 2025. Le producteur et la methode d'extraction ne sont pas documentes [À COMPLÉTER].
+- **Preparation** : un point par pixel (un sur 10 pour la marche), valeur convertie en µmol/m2 (`no_2`).
+- **Limites** : colonne de NO2, pas une concentration au sol; resolution grossiere, donc indicateur regional; redondant avec `charge` et `bruit`.
+
+### `canopee` et `environnement_ouvert_naturel`
+
+- **Source** : carte des milieux naturels du Grand Geneve (SITG, `SIPV_MN_CARTO_GG`), colonne `vegetation`. Millesime [À COMPLÉTER].
+- **Classes de `canopee`** : forets fermees de coniferes et de feuillus, forets ouvertes, forets humides, vegetation urbaine, vegetation arboree perturbee.
+- **Classes de `environnement_ouvert_naturel`** : prairies humides, seches, extensives et d'altitude, cultures et prairies intensives, vigne, verger.
+- **Preparation** : lecture des seules classes demandees, decoupe au perimetre. Une classe absente du fichier arrete la preparation. Les deux attributs n'ont aucune classe en commun.
+- **Limites** : arbres isoles ou d'alignement pas forcement captes; la « vegetation urbaine » peut inclure des pelouses; les cultures intensives n'ont pas la meme valeur d'agrement que les prairies.
+
+### `pente`
+
+- **Source** : MNT de 2 m en EPSG:2056, assemble hors de ce depot (`0_1_bis_mnt_dalles_assemblage.ipynb`) a partir de swissALTI3D (swisstopo) et de RGE ALTI 1 m (IGN). Le fichier attendu contient des **altitudes** : un raster de pente (comme `pente_2056.tif`) donne un resultat faux.
+- **Calcul** (`lib/attributes/pente.py`) : altitude aux deux extremites du segment, pente = |dz| / longueur x 100, puis lissage gaussien sur les segments voisins (sigma 1, 2 sauts). Marche et velo : sur les ponts et tunnels OSM, l'altitude du MNT est remplacee par une interpolation entre les extremites de l'ouvrage.
+- **Agregation** : marche et velo prennent la pente lissee du segment (`edge_join`, colonne `pente`, en %). Un segment sans altitude reste NaN (`keep_nan`). Clip 15 pour les deux reseaux : toute pente de 15 % ou plus recoit la moins bonne valeur. Avant le 23.12.2026, la marche faisait la `sum` des pentes dans un buffer de 10 m.
+- **Limites** : les segments tres courts amplifient les erreurs d'altitude; montee et descente ne sont pas distinguees (`slope_pct_signed` donne la pente orientee dans le sens du trace, non utilisee); un ouvrage sans noeud d'appui hors ouvrage garde l'altitude du MNT.
+- **Mentions** : Office federal de topographie swisstopo, swissALTI3D; IGN, RGE ALTI 1 m, licence ouverte Etalab 2.0.
+
+### `accident`
+
+- **Source** : une ligne par accident corporel, 2021-2025, dans le perimetre du Grand Geneve. Suisse : OFROU. France : BAAC. Les deux couches sortent du meme notebook, hors de ce depot (`0_1_bis_accident_unifiee.ipynb` de `projet_pieton_gg`, parametre `RESEAU`).
+- **Marche** : `accidents_pieton_GG_2021_2025.gpkg`, 1 006 accidents impliquant un pieton (791 en Suisse, 215 en France). Suisse : `AccidentInvolvingPedestrian`. France : au moins un usager pieton (`catu` = 3). Les usagers de trottinettes et autres engins ne sont pas comptes comme pietons. Clip 4 : au 23.12.2026, sur le reseau d'avant l'ajout des voies cyclables, 12 % des segments ont au moins un accident a moins de 150 m et 2 % en ont 4 ou plus. Remplace `Merged_GG_2019_2023.shp` (tous modes).
+- **Velo** : `accidents_velo_GG_2021_2025.gpkg`, 1 386 accidents impliquant un velo (1 251 en Suisse, 135 en France). Suisse : `AccidentInvolvingBicycle`, sans les pertes de maitrise (type `at0`), surtout des chutes seules tres peu recensees en France. France : `catv` 1 et 80, velos a assistance electrique inclus. Clip 10.
+- **Preparation** : aucun filtre. Un accident entre un velo et un pieton est dans les deux couches.
+- **Limites** : comptage non rapporte au trafic; un accident compte pour tous les segments du buffer; recensement plus faible cote francais.
+
+### `charge`
+
+- **Marche** : raster de densite de passage automobile du Panel Lemanique (10 m). Seuls les carreaux touches par le reseau sont lus, valeur multipliee par 1 000 000, moyenne ponderee par la longueur du segment dans chaque carreau. Clip 2307. Un segment sans donnee reste NaN.
+- **Velo** : plan de charges du trafic individuel motorise de l'OFROU, jour moyen, etat actuel, en vehicules par jour (`VOLVEHPRT(AP)`, lu sous le nom `VOLVEHPR~1`). Les deux sens d'un meme lien sont additionnes. Le systeme de coordonnees declare est faux et corrige a la lecture. Clip 20 000. Choix assume (`zero_if_missing`) : un segment sans lien du modele est compte sans trafic. C'est le cas de 77 % des segments; l'hypothese est que le modele couvre les axes importants.
+- **Limites** : la marche mesure une densite de traces d'un panel, le velo un trafic modelise : les deux valeurs ne se comparent pas. La geometrie du modele OFROU est simplifiee, donc certains axes tombent hors du rectangle.
+
+### `eclairage`
+
+- **Source** : carte de pollution lumineuse du Grand Geneve (SITG, 2023), raster de 1 m. Valeur : nombre de sources lumineuses artificielles visibles depuis chaque point.
+- **Calcul** (`lib/attributes/eclairage.py`) : un point tous les 2 m, maximum du raster dans un carre de 3 m autour. Score = `min(1, log(1 + n_moy) / log(11)) x (1 - plus long troncon noir / longueur)`.
+- **Sans donnee** : choix assume (`zero_if_missing`), un segment entierement hors du raster est compte non eclaire, donc avec la moins bonne valeur (velo : 252 segments au 22.12.2026; marche : 74 au 23.12.2026, avant l'ajout des voies cyclables).
+- **Limites** : nombre de sources et non eclairement; eclairage prive inclus; extinctions nocturnes non prises en compte.
+
+### `coupure`
+
+- **Source** : hierarchie routiere de l'agglomeration (`AGGLO_HIERARCHIE_ROUTE`) : primaire, secondaire, tertiaire. Autoroutes, bretelles et routes sans classe sont ignorees. Le fichier est fixe dans `lib/attributes/coupure.py`, sauf si la ligne `coupure` de l'Excel en donne un autre.
+- **Calcul en 2_2** : rectangle de 10 m autour du segment, prolonge de 10 m par defaut. La route colineaire donne la classe du cycliste (4 s'il n'y en a pas). Intensite = `1 - (1 - ecart / 3) / (1 + n_eff / 2)`, ou `ecart` est la difference de classe avec la route croisee la plus importante et `n_eff` le nombre pondere de branches croisees (`COUPURE_POIDS_BRANCHE`).
+- **Cas particuliers** : x 0.75 si un feu OSM est a moins de 10 m du croisement; 0 si le segment est en tunnel; NaN pres d'un giratoire.
+- **Limites** : les ponts et les routes denivelees peuvent compter comme des coupures.
+
+### `interaction_tram`
+
+- **Sources** : rails de tram (`GMO_GRAPHE_FERROVIAIRE_REGION`, SITG), voies de transport collectif (`OTC_AMENAG_TRANSPORT_COLLECTIF`, SITG), et un complement saisi a la main entre Moillesulaz et Annemasse (`tram_site_propre_complement`).
+- **Calcul** : part du segment a moins de 5 m d'un rail partage avec la circulation, 0 pour les amenagements cyclables separes. Un croisement de rail au sol avec un angle d'au moins 30 degres donne au moins 0.5. La couche OTC et le complement servent a reperer les rails en site propre : ils ne comptent que pour les croisements, pour ne pas penaliser une piste qui longe un site propre.
+- **Limites** : depend de la completude de la couche OTC; le complement manuel est a tenir a jour.
+
+### Attributs non disponibles pour GG
+
+`largeur_trottoir` et `stationnement_genant` (`Unavailable` dans l'Excel walk) et `attente` (`False`, sans source) n'entrent pas dans l'indice GG. `largeur_trottoir` a deja une methode pour une couche contenant une colonne `Largeur`.
 
 ## Calcul des indices (3_1, 3_2)
 
@@ -676,7 +765,7 @@ Code : `lib/index_compute.py` (3_1) et `lib/index_aggregate.py` (3_2). Les param
 
 - Attributs retenus : `include_in_index_<T>` vrai. La colonne `<attribut>_<buffer_size_<T>>` de `step2_features` devient `<attribut>` ; un attribut absent arrête le calcul (relancer 1_1 et 2_2).
 - `part_attributs_manquants` : part des attributs NaN du segment avant remplissage (exportée). Avec `MAX_MISSING_SHARE`, les segments au-dessus du seuil ont tous leurs indices à NaN avant le min-max.
-- Remplissage selon `missing_value_strategy` : `zero_if_missing` (défaut), `median_if_missing`, `mean_if_missing`, `keep_nan` (NaN gardés, ignorés dans les moyennes).
+- Remplissage selon `missing_value_strategy` : `zero_if_missing` (défaut), `median_if_missing`, `mean_if_missing`, `keep_nan` (NaN gardés, ignorés dans les moyennes), `sans_objet` (simple repère pour les attributs sans NaN possible, aucun remplissage).
 - Vélo, doublons parallèles : un segment non dédié (`infra_cyclable` < 0,5) dont au moins 80 % de la longueur est couverte par le rectangle (10 m de demi-largeur, extrémités plates) d'un segment parallèle (angle ≤ 30°) portant un aménagement dédié dessiné à part (`highway` cycleway, path, footway, pedestrian, track, bridleway) est retiré de l'indice. Les segments retirés sont dans `step3_doublons_paralleles.gpkg`.
 - Histogrammes (valeurs non nulles, avant clip, avec le clip de l'Excel en rouge) : planche `attributes_distributions_nonzero.png` et `individual_histogram_attribut/<attribut>.png` ; statistiques dans `attributes_statistics.csv`.
 - Normalisation : clip à `clip_<T>` (valeur non numérique ignorée), min-max sur [0, 1] par attribut, puis `1 - x` pour les attributs `defavorable`. Les attributs exportés dans `step3_index` sont ces valeurs normalisées (plus = mieux).
@@ -725,10 +814,8 @@ Même méthode pour les deux réseaux (`lib/weight_analysis.py`, reprise de l'an
 
 Les points suivants doivent etre verifies avant de considerer ce document comme complet :
 
-- harmoniser le traitement de `eclairage` entre bike et walk (`lit=yes` seulement ou tout objet `lit=*`);
-- clarifier `zone_pietonne` pour GG, car le filtre actuel par `speed_kph` ressemble davantage a une zone apaisee qu'a une zone pietonne stricte;
-- decider si `shared` doit rester classe avec `bande` ou devenir une categorie separee;
-- revoir le score de `revetement`, notamment la valeur de `paved`;
-- separer `amenite`, `rez_actif` et les amenites de proximite avec des listes documentees et stables;
-- documenter les attributs non OSM/opendata restants dans les classeurs : `accident`, `air`, `temperature`, `bruit`, `stationnement_genant`, `largeur_trottoir`, `charge`, `attente`;
+- marche, `conflit_md` : passer `include_in_index_GG` a `True` pour l'inclure dans l'indice;
+- `bruit` : confirmer la version suisse a garder, route de jour seule ou multibruit;
+- marche, `amenite` et `rez_actif` : les listes de valeurs sont dans `lib/attributes/amenite.py` et `rez_actif.py`, a valider;
+- completer les sources marquees [À COMPLÉTER] dans « Sources non OSM » (`air`, `temperature`, couverture du sol) et les conditions de diffusion;
 - verifier les buffers et methodes d'agregation de chaque ligne des deux classeurs apres stabilisation du schema.

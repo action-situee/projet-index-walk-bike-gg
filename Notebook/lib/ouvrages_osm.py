@@ -2,7 +2,7 @@
 """Ponts et tunnels OSM (ways highway=* avec bridge=* / tunnel=*) de l'extrait "network".
 
 Couche intermédiaire de 1_1 (`ouvrages_osm`), partagée par plusieurs attributs :
-pente (correction des altitudes, vélo), interaction_tram (croisements sur ouvrage écartés)
+pente (correction des altitudes), interaction_tram (croisements sur ouvrage écartés)
 et coupure (tunnels). Un seul cache par territoire dans run.cache_dir.
 """
 from __future__ import annotations

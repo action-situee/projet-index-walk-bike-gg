@@ -45,7 +45,7 @@ TERRITORY_CONFIG: dict[str, dict] = {
         # Contours lus par le builder gg_infra_communal (GIREC à Genève, IRIS en France, communes vaudoises)
         "contours": {
             "girec": "network_agreg/GEO_GIREC-SHP/GEO_GIREC.shp",
-            "iris": ("network_agreg/CONTOURS-IRIS-PE_3-0__GPKG_LAMB93_FXX_2025-01-01/CONTOURS-IRIS-PE/"
+            "iris": ("network_agreg/CONTOURS-IRIS-PE/"
                      "1_DONNEES_LIVRAISON_2025-09-00130/CONTOURS-IRIS-PE_3-0_GPKG_LAMB93_FXX-ED2025-01-01/"
                      "contours-iris-pe.gpkg"),
             "communes": "network_agreg/swissboundaries3d_2026-01_2056_5728/swissBOUNDARIES3D_1_5_TLM_HOHEITSGEBIET.shp",

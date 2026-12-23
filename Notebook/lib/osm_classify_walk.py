@@ -15,6 +15,7 @@ from shapely.ops import unary_union
 from config import EXPORT_CRS, OPERATION_CRS
 from lib.geo_utils import to_metric_crs
 from lib.network_build import first_value, parse_maxspeed_kmh, speed_kmh
+from lib.osm_infra import espace_partage
 from lib.osm_source import fetch_osm_features
 
 # --- Paramètres --------------------------------------------------------------
@@ -32,6 +33,8 @@ TRACK_EXTRA_COLS = ["tracktype", "surface", "smoothness"]   # gardées pour pond
 
 # Classes OSM
 WALK_DEDICATED_HW = {"footway", "pedestrian", "steps", "corridor", "platform"}
+WALK_CYCLEWAY_HW = {"cycleway"}      # gardées si explicitement ouvertes aux piétons (tag foot)
+WALK_CYCLEWAY_FOOT_VALUES = {"yes", "designated", "permissive"}
 WALK_PATHLIKE_HW = {"path"}
 WALK_TRACK_HW = {"track"}
 WALK_PROXY_ROAD_HW = {               # axes routiers acceptés comme proxy (trottoir ou zone 20)
@@ -69,8 +72,9 @@ ROAD_HW = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassifie
 ADJ_ROAD_MAX_DIST_M = 15.0         # milieu du segment piéton -> chaussée la plus proche
 
 DEDICATED_KEEP_COLS = ["id", "element", "footway", "sidewalk", "name", "maxspeed", "service",
-                       "access", "foot", "platform_type", *TRACK_EXTRA_COLS]
-PROXY_KEEP_COLS = ["id", "element", "sidewalk", "maxspeed", "name", "service", "access", "foot"]
+                       "access", "foot", "platform_type", *TRACK_EXTRA_COLS, "espace_partage"]
+PROXY_KEEP_COLS = ["id", "element", "sidewalk", "maxspeed", "name", "service", "access", "foot",
+                   "espace_partage"]
 
 
 def proxy_include_highways() -> set[str]:
@@ -115,6 +119,8 @@ def classify_walk(row) -> str:
         return "exclude"
     if hw in WALK_DEDICATED_HW:
         return "walk_dedicated"
+    if hw in WALK_CYCLEWAY_HW and foot in WALK_CYCLEWAY_FOOT_VALUES:
+        return "walk_dedicated"      # voie verte, piste ouverte aux piétons
     if hw in WALK_PATHLIKE_HW:
         return "walk_path"
     if hw in WALK_TRACK_HW and TRACK_WALK_MODE == "walk_track":
@@ -236,6 +242,7 @@ def build_walk_edges(ways_raw: gpd.GeoDataFrame, aoi_polygon, run) -> gpd.GeoDat
     """Lignes du réseau marche (EPSG:4326) : dédiés + quais + proxies de trottoir."""
     ways = ways_raw.copy()
     ways["walk_class"] = ways.apply(classify_walk, axis=1)
+    ways["espace_partage"] = ways.apply(espace_partage, axis=1)   # lu par conflit_md (1_1)
 
     wd = ways[ways["walk_class"].isin(WALK_DEDICATED_CLASSES)].copy()
     wd["source"] = "OSM_highway_dedicated"
@@ -255,6 +262,7 @@ def build_walk_edges(ways_raw: gpd.GeoDataFrame, aoi_polygon, run) -> gpd.GeoDat
     walk_edges = gpd.GeoDataFrame(pd.concat(parts, ignore_index=True), geometry="geometry", crs=EXPORT_CRS)
     walk_edges = walk_edges[walk_edges.geometry.notna()].copy()
     print("Classes marche :", walk_edges["walk_class"].value_counts().to_dict())
+    print("Espaces partagés avec les vélos :", walk_edges["espace_partage"].value_counts().to_dict())
     return walk_edges
 
 

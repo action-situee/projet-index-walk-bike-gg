@@ -2,15 +2,13 @@
 """
 Attribut `eclairage`.
 
-Marche : couche OSM `eclairage` (lit=*) de step-0, lue telle quelle (prepare_walk).
-
-Vélo (classe sécurité, favorable) : carte de pollution
-lumineuse du Grand Genève (SITG, AGGLO_VISIBILITE_ECLAIRAGE, 2023, raster 1 m, EPSG:2056).
-Remplace l'ancien attribut OSM (length_ratio de lit=yes).
+Marche et vélo (classe sécurité, favorable) : carte de pollution lumineuse du Grand Genève
+(SITG, AGGLO_VISIBILITE_ECLAIRAGE, 2023, raster 1 m, EPSG:2056).
+Remplace l'ancien attribut OSM (lit=*).
 
 Valeur du raster = nombre de sources lumineuses artificielles visibles depuis chaque m².
 
-Par segment vélo :
+Par segment :
   - points tous les STEP_M mètres le long du segment (extrémités comprises) ; chaque point
     prend le max du raster dans un carré de ±FOCAL_RADIUS_M m ;
   - n_moy        : nombre moyen de sources visibles ;
@@ -155,14 +153,9 @@ def compute_eclairage(segments: gpd.GeoDataFrame, raster_path: str, *, step_m=ST
 # Préparation (1_1)
 # =============================================================================
 
-DEPENDS = {"bike": ["segments"]}
+DEPENDS = ["segments"]
 
 
-def prepare_walk(run, row, ctx) -> gpd.GeoDataFrame:
-    from lib import attributes_common as ac
-    return ac.generic(run, row, ctx)
-
-
-def prepare_bike(run, row, ctx) -> gpd.GeoDataFrame:
+def prepare(run, row, ctx) -> gpd.GeoDataFrame:
     from lib import attributes_common as ac
     return ac.on_segments(ctx, compute_eclairage(ctx.segments, str(ac.require(ctx.files[0]))))

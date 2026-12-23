@@ -1,6 +1,6 @@
-# projet-index-walk-bike-ge-gg
+# projet-index-walk-bike-gg
 
-Ce dépôt contient le pipeline de travail utilisé pour produire et documenter des indices de marchabilité et de cyclabilité sur les périmètres `GE` et `GG`.
+Ce dépôt contient le pipeline de travail utilisé pour produire et documenter des indices de marchabilité et de cyclabilité sur le Grand Genève (`GG`). Le code est commun aux territoires : un autre périmètre, comme `GE`, se traite dans un clone du dépôt.
 
 Le projet repose principalement sur des notebooks Python et des traitements géospatiaux. Il combine des données de réseau, des attributs issus d'OpenStreetMap, des données locales placées dans `Data/`, puis des traitements d'agrégation et de calcul d'indice.
 
@@ -67,10 +67,10 @@ Le notebook n'utilise ensuite que `run` :
 
 ### Lire les entrées d'un autre dépôt
 
-`INPUT_ROOT` vaut par défaut `Data/input` du dépôt. On peut le faire pointer ailleurs avec une variable d'environnement, par exemple pour lire les données de `projet_pieton_gg` sans les copier :
+`INPUT_ROOT` vaut par défaut `Data/input` du dépôt. C'est le réglage normal : aucun fichier `.env` n'est nécessaire. On peut le faire pointer ailleurs avec une variable d'environnement, pour lire les données d'un autre dépôt sans les copier :
 
 ```bash
-cp .env.example .env    # puis adapter INDEX_INPUT_ROOT dans .env
+cp .env.example .env    # puis adapter INDEX_INPUT_ROOT dans .env (l'exemple pointe vers projet_pieton_gg)
 ```
 
 `config.py` lit le fichier `.env` de la racine du dépôt (non versionné) : le réglage vaut pour tous les notebooks et scripts, quel que soit le kernel. Une variable déjà définie dans l'environnement (`export INDEX_INPUT_ROOT=...`) l'emporte sur `.env`.
@@ -87,7 +87,8 @@ Les sources exactes, millésimes, droits d'usage et périmètres géographiques 
 - `feature_to_network`, `feature_rectangle`, `feature_query` : méthodes `how` de projection des attributs sur les segments ;
 - `osm_source` : lecture OSM, extrait local ou Overpass (selon `config.OSM_SOURCE`) ;
 - `network_build` : partie commune de 0_1 (téléchargement des ways, découpage aux intersections, graphe, attributs des nœuds, exports) ;
-- `osm_classify_walk`, `osm_classify_bike` : règles propres à chaque réseau dans 0_1 (classes, proxies de trottoir, quais, typologie `infra_bike`, schéma cyclable, graphe orienté) ;
+- `osm_infra` : typologie des aménagements à partir des tags OSM et types d'espaces partagés, commune aux deux réseaux ;
+- `osm_classify_walk`, `osm_classify_bike` : règles propres à chaque réseau dans 0_1 (classes, proxies de trottoir, quais, voies cyclables ouvertes aux piétons, schéma cyclable, graphe orienté) ;
 - `osm_extract` : couches d'attributs OSM de 0_2 et leurs définitions (`layer_specs("walk" | "bike")`) ;
 - `network_segment` : découpage du réseau en segments de 50 m (1_0) ;
 - `speed` : vitesse motorisée par tronçon (`step-1/vitesse_edges`), règles marche et vélo, lue par plusieurs attributs (vitesse, zone_apaisee, vitesse_motorisee) et par le score traversées ;
@@ -110,7 +111,7 @@ Les sources exactes, millésimes, droits d'usage et périmètres géographiques 
 `Notebook/Step 1/` prépare les segments et les attributs calculés sur le réseau, un notebook par réseau :
 
 - `1_0_walk`, `1_0_bike` : segments de 50 m → `step-1/step1_all_segments` ;
-- `1_1_walk`, `1_1_bike` : `prepare_all(run)` prépare **toutes** les couches d'attributs de l'Excel (méthode de chacun dans `lib/attributes/<attribut>.py`) (y compris connectivité, pente et vitesse par tronçon `step-1/vitesse_edges`) dans le format attendu par les méthodes `how` de 2_2 → `step-1/attributs/<attribut>.parquet`, `attributs_{network}.gpkg` (une couche par attribut, pour QGIS) et `controle.csv`. `only=[...]` ne refait que certains attributs. La correction des ponts et tunnels sur la pente n'est active que pour le vélo (`CORRECT_STRUCTURES` en tête de `lib/attributes/pente.py`).
+- `1_1_walk`, `1_1_bike` : `prepare_all(run)` prépare **toutes** les couches d'attributs de l'Excel (méthode de chacun dans `lib/attributes/<attribut>.py`) (y compris connectivité, pente et vitesse par tronçon `step-1/vitesse_edges`) dans le format attendu par les méthodes `how` de 2_2 → `step-1/attributs/<attribut>.parquet`, `attributs_{network}.gpkg` (une couche par attribut, pour QGIS) et `controle.csv`. `only=[...]` ne refait que certains attributs. La pente est corrigée sur les ponts et tunnels pour les deux réseaux (`CORRECT_STRUCTURES` en tête de `lib/attributes/pente.py`).
 
 `Notebook/Step 2/` applique les attributs aux segments, un notebook par réseau :
 
@@ -127,7 +128,7 @@ Les sources exactes, millésimes, droits d'usage et périmètres géographiques 
 - `4_1_walk_analyse_poids`, `4_1_bike_analyse_poids` : poids de chaque attribut dans sa classe et dans l'indice (distribution, contribution moyenne, décomposition de variance, covariances, déficit, Spearman, pondéré vs non pondéré ; vélo : classe socle). Même méthode pour les deux réseaux (`lib/weight_analysis.py`, détail dans `attribute_method.md`, section « Analyse des poids »). Marche : carreaux `_urban` et `_non_urban`, chacun avec les poids de son régime (segments en option) ; vélo : carreaux et segments. Le seuil du socle est relu dans `step-3/step3_parametres.json` (écrit par 3_1). → `step-4/analyse_poids/` (PNG par section et `analyse_poids_{network}.xlsx`) ;
 - `filed_work_analyses` : analyses de terrain ou d'enquêtes, lorsque les données correspondantes sont disponibles.
 
-`attribute_method.md` documente les attributs OSM et réseau déjà explicités. Ce document sert à comprendre les transformations réalisées avant l'interprétation des indices.
+`attribute_method.md` documente les attributs (OSM, réseau et sources non OSM), le calcul des indices et l'analyse des poids. Ce document sert à comprendre les transformations réalisées avant l'interprétation des indices.
 
 `SECURITY_NOTEBOOKS.md`, `install_git_hooks.sh` et `clear_notebooks.py` servent à éviter la publication accidentelle de sorties de notebooks ou de données sensibles.
 
@@ -141,29 +142,38 @@ Data/
     attributs/
       attributs_info_walk.xlsx
       attributs_info_bike.xlsx
-    network_agreg/
-    osm_raw/
+      <attribut>/        # une source par dossier : bruit/, canopee/, charge/, tram/...
+    network/datagouv/    # routes départementales (masque RD hors agglo, marche)
+    network_agreg/       # périmètre, tache urbaine, schéma cyclable, unités d'agrégation...
+    osm_raw/             # GG_clean.osm, GG_network.osm (voir « Extrait OSM local »)
   output/
     walk/
-      GG/  step-0/  step-1/  step-2/  step-3/
-      GE/  ...
+      GG/  step-0/  step-1/  step-2/  step-3/  step-4/
     bike/
       GG/  ...
-      GE/  ...
+    cache/
+      GG/                # ponts, tunnels, feux et tracktype OSM, communs aux deux réseaux
 ```
 
 `step-0` reçoit les graphes de réseau produits par `0_1` et le gpkg d'attributs OSM produit par `0_2`. Les segments découpés (`*_edges_segmented`) et le `graphml` ne sont plus écrits par défaut (aucune étape ne les lit) : `EXPORT_SEGMENTED` / `EXPORT_GRAPHML` en tête de `lib/network_build.py`.
 
-Les fichiers d'attributs : un Excel par réseau, `Data/input/attributs/attributs_info_walk.xlsx` et `attributs_info_bike.xlsx` (feuille `attributs_info`). Colonnes de poids : `weight_index` et `class_weight` pour les deux réseaux ; la marche a en plus `weight_index_urban`, `weight_index_non_urban`, `class_weight_urban` et `class_weight_non_urban` (pondération urbain / non urbain). Chaque Excel contient aussi les colonnes suffixées par le territoire (`source_path_GG`, `file_name_GG`, `include_in_index_GG`, `compute_step2_GG`, `how_GG`, `buffer_size_GG`, `extend_m_GG`, `clip_GG`, `value_column_GG`, `geometry_type_GG`).
+Les fichiers d'attributs : un Excel par réseau, `Data/input/attributs/attributs_info_walk.xlsx` et `attributs_info_bike.xlsx` (feuille `attributs_info`). Les colonnes de poids lues par 3_1 et 4_1 sont déclarées dans `config.WEIGHT_COLUMNS` :
+
+| Réseau | Poids dans l'indice | Poids dans la classe | Autre |
+|---|---|---|---|
+| marche | `urban_weight`, `non_urban_weight` | `class_weight_urban`, `class_weight_non_urban` | |
+| vélo | `initial_weight` | `class_weight` | `socle` (True / False, score hiérarchisé) |
+
+L'Excel de la marche contient aussi `initial_weight` et `class_weight`, qui ne sont pas lus. Les poids sont compris entre 0 et 1. Chaque Excel contient aussi les colonnes suffixées par le territoire (`source_path_GG`, `file_name_GG`, `include_in_index_GG`, `compute_step2_GG`, `how_GG`, `buffer_size_GG`, `extend_m_GG`, `clip_GG`, `value_column_GG`, `geometry_type_GG`). Pour un autre territoire, le code lit les mêmes colonnes avec son suffixe (`_GE`) : elles doivent exister dans les deux Excel.
 
 Les Excel sont lus dans `Data/input/attributs` **de ce dépôt** (`config.ATTRIBUTS_INFO_DIR`), même quand `INDEX_INPUT_ROOT` pointe vers les données d'un autre dépôt. Sources d'un attribut (`source_path_<T>` / `file_name_<T>`) :
 
-- plusieurs fichiers : séparés par « ; » (ex. `density_all.tif;density_all_bike.tif`), dans l'ordre attendu par la méthode de l'attribut ; un seul dossier vaut pour tous les fichiers, sinon un dossier par fichier ;
-- `step-0`, `step-1`... dans `source_path` : sortie de ce dépôt pour le réseau courant (`Data/output/{network}/{T}/step-N`), ex. `step-0` + `osm_attributes.gpkg`, `step-1` + `vitesse_edges.parquet` ; toute autre valeur est relative à `INPUT_ROOT`.
+- plusieurs fichiers : séparés par « ; » (ex. `density_all_walk.tif; density_all_bike.tif`), dans l'ordre attendu par la méthode de l'attribut ; un seul dossier vaut pour tous les fichiers, sinon un dossier par fichier ;
+- `step-0`, `step-1`... dans `source_path` : sortie de ce dépôt pour le réseau courant (`Data/output/{network}/{T}/step-N`), ex. `step-0` + `osm_attributes.gpkg`, `step-0` + `crossing_nodes.parquet` ; toute autre valeur est relative à `INPUT_ROOT`.
 
-La colonne `save_format` n'est plus lue.
+La colonne `save_format` n'est plus lue. Pour `vitesse`, `zone_apaisee`, `vitesse_motorisee` et `connectivite`, la source de l'Excel n'est pas lue non plus : ces attributs sont calculés à partir du réseau.
 
-La liste exhaustive des données d'entrée, leur origine, leur millésime, leur statut de diffusion et les restrictions d'usage restent à documenter. [À COMPLÉTER]
+Les sources non OSM (fichier, producteur, préparation, limites) sont décrites dans `attribute_method.md`, section « Sources non OSM ». Restent à documenter : quelques producteurs et millésimes, signalés dans cette section, ainsi que le statut de diffusion et les restrictions d'usage. [À COMPLÉTER]
 
 ## Environnement Python
 
@@ -183,7 +193,7 @@ python -m pip install -e .          # rend `import config` disponible partout
 python -m ipykernel install --user --name index-walk-bike-gg --display-name "index walk-bike GG"
 ```
 
-`pip install -e .` installe le dépôt en mode éditable : `import config` (et plus tard `lib`) fonctionne depuis n'importe quel notebook, quel que soit son dossier, et les modifications du code sont prises en compte sans réinstaller.
+`pip install -e .` installe le dépôt en mode éditable : `import config` et `from lib import ...` fonctionnent depuis n'importe quel notebook, quel que soit son dossier, et les modifications du code sont prises en compte sans réinstaller.
 
 **Un venv par clone, jamais partagé.** L'installation éditable pointe vers le dossier du clone où elle a été lancée : deux clones dans le même venv liraient la configuration du dernier installé. Dans Jupyter, choisir le kernel du clone (nom passé à `ipykernel install`).
 
@@ -212,7 +222,7 @@ python tools/prepare_osm_local.py --territory GE --extract-from ~/Downloads/suis
 L'ordre logique est le suivant :
 
 0. Préparer les extraits OSM locaux (voir ci-dessus), si `OSM_SOURCE = "local"`.
-1. Exécuter `Notebook/Step 0/0_1_walk.ipynb` et `0_1_bike.ipynb` (indépendants).
+1. Exécuter `Notebook/Step 0/0_1_walk.ipynb` et `0_1_bike.ipynb` (indépendants : la marche et le vélo ne lisent jamais les sorties l'un de l'autre). Après une relance de 0_1, relancer toutes les étapes suivantes du même réseau.
 2. Exécuter `Notebook/Step 0/0_2_walk.ipynb` et `0_2_bike.ipynb` : chacun lit le graphe de son réseau (étape 1) et écrit son propre `osm_attributes.gpkg`.
    Contrôle : `python tools/compare_step0.py` compare les sorties avec celles de `projet_pieton_gg`.
 3. Exécuter `Notebook/Step 1/1_0_walk.ipynb` puis `1_1_walk.ipynb`, et `1_0_bike.ipynb` puis `1_1_bike.ipynb`. Contrôle : `step-1/attributs/controle.csv` et `attributs_{network}.gpkg` dans QGIS.
@@ -220,7 +230,7 @@ L'ordre logique est le suivant :
 5. Exécuter `Notebook/Step 3/3_1_walk_compute_index.ipynb` puis `3_2_walk_aggregated_index.ipynb`, et `3_1_bike_compute_index.ipynb` puis `3_2_bike_aggregated_index.ipynb`.
 6. Exécuter `Notebook/Step 4/4_1_walk_analyse_poids.ipynb` et `4_1_bike_analyse_poids.ipynb` (après 3_1 et 3_2) ; `filed_work_analyses.ipynb` uniquement si les données de terrain correspondantes sont disponibles.
 
-Les notebooks déjà branchés sur `config` ne dépendent plus du dossier depuis lequel ils sont lancés. Les autres utilisent encore des chemins relatifs (`../../Data`) et seront branchés au fil du refacto. En cas d'erreur de chemin, vérifier d'abord `config.INPUT_ROOT` (et `INDEX_INPUT_ROOT`) et la présence de `Data/input`.
+Les notebooks des étapes 0 à 4 sont branchés sur `config` et ne dépendent pas du dossier depuis lequel ils sont lancés. Seul `filed_work_analyses.ipynb` utilise encore un chemin relatif (`../../Data`). En cas d'erreur de chemin, vérifier d'abord `config.INPUT_ROOT` (et `INDEX_INPUT_ROOT`) et la présence de `Data/input`.
 
 ## Contrôles avant livraison
 
@@ -236,8 +246,7 @@ Vérifier en particulier :
 - absence de fichiers issus de `Data/` ;
 - absence d'outputs volumineux ou sensibles dans les notebooks ;
 - cohérence entre `README.md`, `attribute_method.md` et les notebooks ;
-- absence de chemins personnels dans les fichiers versionnés ;
-- cohérence entre les branches `marced` et `main`.
+- absence de chemins personnels dans les fichiers versionnés.
 
 Installer les hooks Git avant de travailler sur les notebooks :
 

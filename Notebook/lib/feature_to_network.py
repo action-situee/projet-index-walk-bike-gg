@@ -207,7 +207,7 @@ def extract_buffer_feature(
             if how == "presence":
                 out[feature_name] = 0
             else:
-                out[feature_name] = 0.0 if zero_for_missing else pd.NA
+                out[feature_name] = 0.0 if zero_for_missing else np.nan
             return out
 
         if how == "presence":
@@ -344,7 +344,7 @@ def extract_buffer_feature(
 
         out = seg[["segment_id"]].copy()
         if joined.empty:
-            out[feature_name] = 0.0 if zero_for_missing else pd.NA
+            out[feature_name] = 0.0 if zero_for_missing else np.nan
             return out
 
         joined[value_column] = pd.to_numeric(joined[value_column], errors="coerce")

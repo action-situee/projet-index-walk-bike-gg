@@ -43,7 +43,9 @@ from lib.geo_utils import angle_diff, get_line_parts, segment_angles
 # Paramètres de méthode
 # =============================================================================
 GEOMETRY_COLS = ("segment_id", "geometry", "length", "u", "v")
-MISSING_STRATEGIES = ("zero_if_missing", "median_if_missing", "mean_if_missing", "keep_nan")
+# sans_objet : simple repère dans l'Excel, pour les attributs qui n'ont jamais de NaN (comptages,
+# présences...) ; aucun remplissage, donc même effet que keep_nan s'il y avait un NaN.
+MISSING_STRATEGIES = ("zero_if_missing", "median_if_missing", "mean_if_missing", "keep_nan", "sans_objet")
 DEFAULT_MISSING_STRATEGY = "zero_if_missing"
 ROUND = 4                       # décimales des attributs normalisés et des indices
 
