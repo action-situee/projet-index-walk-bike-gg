@@ -105,8 +105,8 @@ OUTPUT_ROOT = Path(os.environ.get("INDEX_OUTPUT_ROOT", REPO_ROOT / "Data" / "out
 # INPUT_ROOT (qui peut pointer vers les données d'un autre dépôt).
 ATTRIBUTS_INFO_DIR = REPO_ROOT / "Data" / "input" / "attributs"
 ATTRIBUTS_INFO_FILES = {
-    "walk": "attributs_info_walk.xlsx",
-    "bike": "attributs_info_bike.xlsx",
+    "walk": "attributs_info_walk_{territory}.xlsx",
+    "bike": "attributs_info_bike_{territory}.xlsx",
 }
 ATTRIBUTS_INFO_SHEET = "attributs_info"
 
@@ -186,7 +186,7 @@ class Run:
 
     @property
     def attributs_info_path(self) -> Path:
-        return ATTRIBUTS_INFO_DIR / ATTRIBUTS_INFO_FILES[self.network]
+        return ATTRIBUTS_INFO_DIR / ATTRIBUTS_INFO_FILES[self.network].format(TERRITORY=self.territory)
 
     @property
     def weight_columns(self) -> dict[str, str]:

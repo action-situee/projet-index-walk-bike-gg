@@ -5,7 +5,13 @@ __pycache__/
 *.pyc
 *.ipynb_checkpoints/
 outputs/
-Data/
+# Data ignoré, sauf les Excel attributs_info
+/Data/*
+!/Data/input/
+/Data/input/*
+!/Data/input/attributs/
+/Data/input/attributs/*
+!/Data/input/attributs/attributs_info_*.xlsx
 Data_copie/
 *.qgz
 **/__pycache__/

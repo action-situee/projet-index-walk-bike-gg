@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from lib import attributes_common as ac
 
-VALUE_COLUMN = "bruit_norm"                  # = value_column de l'Excel
-SAMPLE_STEP = {"walk": 1, "bike": 2}         # 1 = tous les pixels ; 2 = un sur 2 en x et en y
+VALUE_COLUMN = "bruit_norm"   # = value_column de l'Excel
+SAMPLE_STEP = 2      # marche et vélo : un pixel sur 2 en x et en y (pixels carrés de 10 m -> 20 m) ; 1 = tous
 
 
 def prepare(run, row, ctx):
     return ac.raster_classes_points(ac.require(ctx.files[0]), class_col="bruit_classe",
-                                    value_col=VALUE_COLUMN, sample_step=SAMPLE_STEP[run.network])
+                                    value_col=VALUE_COLUMN, sample_step=SAMPLE_STEP)

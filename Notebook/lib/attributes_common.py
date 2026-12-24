@@ -103,12 +103,11 @@ def on_segments(ctx, values: pd.DataFrame) -> gpd.GeoDataFrame:
 
 
 # --- Rasters -> points (méthode « raster » de 2_2) ------------------------------
-def raster_points(path: Path, value_name: str, *, nodata_default=-9999, every: int = 1,
+def raster_points(path: Path, value_name: str, *, nodata_default=-9999,
                   grid_step: tuple[int, int] | None = None, scale: float | None = None,
                   keep_raw: str | None = None) -> gpd.GeoDataFrame:
     """Centres des pixels valides en points, valeur dans `value_name`.
 
-    every     : garde un pixel valide sur `every` (ordre ligne par ligne, comme l'ancien 2_1)
     grid_step : (pas_y, pas_x) : garde une ligne sur pas_y et une colonne sur pas_x
     scale     : valeur multipliée par `scale` ; la valeur brute va dans `keep_raw` si donné
     """
@@ -121,8 +120,6 @@ def raster_points(path: Path, value_name: str, *, nodata_default=-9999, every: i
             grid[::grid_step[0], ::grid_step[1]] = True
             valid &= grid
         rows, cols = np.where(valid)
-        if every > 1:
-            rows, cols = rows[::every], cols[::every]
         xs, ys = rasterio.transform.xy(src.transform, rows, cols)
         vals = data[rows, cols]
         cols_out = {value_name: vals * scale if scale else vals}

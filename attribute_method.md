@@ -105,8 +105,8 @@ Les champs `filtered` crees en 1_1 (`lib/attributes/<attribut>.py`) permettent d
 |---|---|---|---|
 | `infra_cyclable` | `step-0/bike_edges_graph` | classe d'amenagement (OSM et schema cyclable) convertie en score | bike, favorable, `edge_join` |
 | `vitesse_edges` | `step-0/{network}_edges_graph` et tache urbaine | `speed_kph` par troncon (`lib/speed.py`) | couche intermediaire de `step-1` |
-| `vitesse` | `vitesse_edges` | `speed_kph`, moyenne | walk, defavorable |
-| `vitesse_motorisee` | `vitesse_edges` | `speed_kph` converti en score par paliers | bike, favorable (score) |
+| `vitesse` | `vitesse_edges` | `speed_kph` du troncon | walk, defavorable, `edge_join` |
+| `vitesse_motorisee` | `vitesse_edges` | `speed_kph` converti en score par paliers | bike, favorable (score), `edge_join` |
 | `zone_apaisee` | `vitesse_edges` | filtre `5 < speed_kph < 30` | walk, hors indice GG |
 | `zone_pietonne` | couches OSM `zone_pietonne_edge` et `zone_pietonne_area` | union des lignes (buffer 1 m) et des aires pietonnes | walk, hors indice GG |
 | `traversees` | noeuds de traversee OSM et `vitesse_edges` | besoin selon la vitesse x offre de traversees | walk, favorable, `derived` |
@@ -563,10 +563,12 @@ Marche : la route de reference est l'arete elle-meme pour un proxy de trottoir, 
 
 Attributs :
 
-- `vitesse` (walk) : `mean` de `speed_kph`, buffer 10 m, clip 50, defavorable;
-- `vitesse_motorisee` (bike) : score 1 a 0 km/h, 0.9 jusqu'a 20, 0.8 jusqu'a 30, 0.4 jusqu'a 50, 0.1 jusqu'a 80, 0 au-dela; `rectangle_weighted_mean`, demi-largeur 2 m, favorable;
+- `vitesse` (walk) : `edge_join` de `speed_kph`, clip 50, defavorable;
+- `vitesse_motorisee` (bike) : score 1 a 0 km/h, 0.9 jusqu'a 20, 0.8 jusqu'a 30, 0.4 jusqu'a 50, 0.1 jusqu'a 80, 0 au-dela; `edge_join` de `vitesse_score`, favorable;
 - `zone_apaisee` (walk) : filtre `5 < speed_kph < 30`, hors indice GG;
 - `zone_pietonne` (walk) : union des rues pietonnes (`highway=pedestrian`, buffer 1 m) et des aires pietonnes OSM, sans les acces prives; ne depend plus de la vitesse, hors indice GG.
+
+Avec `edge_join` (depuis le 23.12.2026), chaque segment prend la valeur de sa propre arete, sans melange avec les rues voisines aux carrefours. Le buffer de l'Excel ne sert qu'au nom de la colonne. Avant, la marche faisait la moyenne dans un buffer de 10 m et le velo une moyenne ponderee dans un rectangle de 2 m.
 
 La source et le fichier indiques dans l'Excel pour `vitesse`, `zone_apaisee` et `vitesse_motorisee` ne sont pas lus : la couche vient du run.
 
@@ -619,7 +621,7 @@ Exposition aux conflits entre pietons et cyclistes sur les espaces partages. Cod
 **Etat par reseau**
 
 - Velo : calcule et inclus dans l'indice. Espaces partages lus dans `infra_cyclable`.
-- Marche : methode codee le 23.12.2026, mais encore hors de l'indice : `include_in_index_GG` vaut `False` dans l'Excel au 23.12.2026. Espaces partages lus dans `espace_partage` (voir « Classification marche »).
+- Marche : calcule et inclus dans l'indice depuis le 23.12.2026. Espaces partages lus dans `espace_partage` (voir « Classification marche »).
 
 **Source** : deux rasters de densite de passage du Panel Lemanique, sur la meme grille (10 m, EPSG:2056), donnes dans cet ordre dans l'Excel : `density_all_walk.tif; density_all_bike.tif`.
 
@@ -685,22 +687,23 @@ Un shapefile doit etre copie avec ses fichiers annexes (`.dbf`, `.shx`, `.prj`, 
 
 ### `bruit`
 
-- **Source** : raster unique de 10 m en classes ORHANE 1 a 7, assemble hors de ce depot (`0_1_bis_bruit_unifie.ipynb` de `projet_pieton_gg`). France : indicateur multibruit ORHANE 2023 (route, fer, aerien; ATMO Auvergne-Rhone-Alpes, Acoucite, Cerema). Suisse : **bruit routier de jour seul** (sonBASE, OFEV, etat 2021) dans le fichier en place depuis le 23.12.2026, produit avec `CH_MULTIBRUIT = False`. Avec `CH_MULTIBRUIT = True`, le notebook combine route, fer et aerien (OFAC), de jour et de nuit, comme ORHANE. Maximum des deux pays a la frontiere.
+- **Source** : raster unique de 10 m en classes ORHANE 1 a 7, assemble hors de ce depot (`0_1_bis_bruit_unifie.ipynb` de `projet_pieton_gg`). France : indicateur multibruit ORHANE 2023 (route, fer, aerien; ATMO Auvergne-Rhone-Alpes, Acoucite, Cerema). Suisse : **bruit routier de jour seul** (sonBASE, OFEV, etat 2021) dans le fichier en place depuis le 23.12.2026, produit avec `CH_MULTIBRUIT = False`. Maximum des deux pays a la frontiere.
+- **Choix assume (23.12.2026)** : la version suisse multibruit (`CH_MULTIBRUIT = True` : route, fer et aerien OFAC, de jour et de nuit) n'est pas retenue. Le bruit aerien y pese tres fort et n'est pas juge pertinent pour l'indice. Consequence : le fer et la nuit sont absents aussi cote suisse, alors que la France garde route, fer et aerien.
 - **Absences de donnee** : dans le perimetre, un pixel sans valeur recoit la classe 1, la plus calme (`ABSENCE_CLASSE = 1`, 15,5 % du perimetre, surtout en Suisse et sur le lac). Hors perimetre : 0, lu comme sans donnee.
-- **Preparation** : un point par pixel, tous les pixels pour la marche, un sur deux en x et en y pour le velo. `bruit_norm = (classe - 1) / 6`. Le fichier doit etre le raster `.tif`, pas le `.gpkg`. Un segment encore sans donnee : moyenne en marche (`mean_if_missing`), NaN en velo (`keep_nan`).
-- **Limites** : Suisse et France ne mesurent pas la meme chose tant que la Suisse n'a que la route de jour (ni fer, ni avion, ni nuit); le niveau suisse Lr est assimile a un Lden; la classe 1 melange « calme » et « pas de donnee » dans les deux pays; la normalisation suppose des ecarts egaux entre classes.
-- **Mentions** : OFEV sonBASE, et ATMO Auvergne-Rhone-Alpes / Acoucite / Cerema (ORHANE, licence ODbL). Ajouter l'OFAC avec la version multibruit.
+- **Preparation** : un point par pixel garde, un pixel sur deux en x et en y (un point tous les 20 m), marche et velo. `bruit_norm = (classe - 1) / 6`. Le fichier doit etre le raster `.tif`, pas le `.gpkg`. Un segment encore sans donnee : moyenne en marche (`mean_if_missing`), NaN en velo (`keep_nan`).
+- **Limites** : Suisse et France ne mesurent pas la meme chose (Suisse : route de jour, sans fer, avion ni nuit), les valeurs des deux pays se comparent donc avec prudence; le niveau suisse Lr est assimile a un Lden; la classe 1 melange « calme » et « pas de donnee » dans les deux pays; la normalisation suppose des ecarts egaux entre classes.
+- **Mentions** : OFEV sonBASE, et ATMO Auvergne-Rhone-Alpes / Acoucite / Cerema (ORHANE, licence ODbL).
 
 ### `temperature`
 
 - **Source** : temperature de surface Landsat 8/9, moyenne de l'ete 2025, en degres Celsius. Script d'extraction de 2025 non retrouve [À COMPLÉTER].
-- **Preparation** : un point par pixel garde. Marche : un pixel valide sur 10. Velo : une ligne sur 2 et une colonne sur 3. Clip a 40.
+- **Preparation** : un point par pixel garde, une ligne sur 2 et une colonne sur 3, marche et velo. Le raster est en degres : ses pixels font environ 21 m en x et 30 m en y, ce pas inegal donne une grille presque carree de 62 m x 60 m. Clip a 40.
 - **Limites** : temperature de surface, pas de l'air; une seule saison; le buffer lisse l'effet de l'ombre locale.
 
 ### `air`
 
 - **Source** : raster de NO2, colonne en mol/m2, 2025. Le producteur et la methode d'extraction ne sont pas documentes [À COMPLÉTER].
-- **Preparation** : un point par pixel (un sur 10 pour la marche), valeur convertie en µmol/m2 (`no_2`).
+- **Preparation** : un point par pixel, tous les pixels pour la marche et le velo (environ 771 m x 1 111 m chacun), valeur convertie en µmol/m2 (`no_2`).
 - **Limites** : colonne de NO2, pas une concentration au sol; resolution grossiere, donc indicateur regional; redondant avec `charge` et `bruit`.
 
 ### `canopee` et `environnement_ouvert_naturel`
@@ -814,8 +817,6 @@ Même méthode pour les deux réseaux (`lib/weight_analysis.py`, reprise de l'an
 
 Les points suivants doivent etre verifies avant de considerer ce document comme complet :
 
-- marche, `conflit_md` : passer `include_in_index_GG` a `True` pour l'inclure dans l'indice;
-- `bruit` : confirmer la version suisse a garder, route de jour seule ou multibruit;
 - marche, `amenite` et `rez_actif` : les listes de valeurs sont dans `lib/attributes/amenite.py` et `rez_actif.py`, a valider;
 - completer les sources marquees [À COMPLÉTER] dans « Sources non OSM » (`air`, `temperature`, couverture du sol) et les conditions de diffusion;
 - verifier les buffers et methodes d'agregation de chaque ligne des deux classeurs apres stabilisation du schema.
