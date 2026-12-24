@@ -105,8 +105,8 @@ OUTPUT_ROOT = Path(os.environ.get("INDEX_OUTPUT_ROOT", REPO_ROOT / "Data" / "out
 # INPUT_ROOT (qui peut pointer vers les données d'un autre dépôt).
 ATTRIBUTS_INFO_DIR = REPO_ROOT / "Data" / "input" / "attributs"
 ATTRIBUTS_INFO_FILES = {
-    "walk": "attributs_info_walk_{territory}.xlsx",
-    "bike": "attributs_info_bike_{territory}.xlsx",
+    "walk": "attributs_info_walk_{TERRITORY}.xlsx",
+    "bike": "attributs_info_bike_{TERRITORY}.xlsx",
 }
 ATTRIBUTS_INFO_SHEET = "attributs_info"
 
