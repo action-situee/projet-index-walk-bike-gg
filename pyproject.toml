@@ -14,4 +14,9 @@ dependencies = []
 # Les modules du projet vivent dans Notebook/ : config, territories et le package lib.
 package-dir = { "" = "Notebook" }
 py-modules = ["config", "territories"]
-packages = ["lib", "lib.attributes"]
+
+[tool.setuptools.packages.find]
+# Tous les sous-dossiers de lib, dont ceux de lib/attributes (GE, common_GG_GE, common...)
+where = ["Notebook"]
+include = ["lib", "lib.*"]
+exclude = ["*__pycache__*"]

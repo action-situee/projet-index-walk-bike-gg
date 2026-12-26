@@ -1,10 +1,10 @@
 # n_traversees.py
 """
-Attribut marche `n_traversees` (comptage des traversées retenues, compute_step2) : chargement et
-filtrage des nœuds de traversée OSM (step-0/crossing_nodes.parquet).
+Règles des traversées de la marche : chargement et filtrage des nœuds de traversée OSM
+(step-0/crossing_nodes.parquet). Ce n'est pas un attribut de l'Excel.
 
 Partagé par :
-- n_traversees.py / n_traversees_feux.py : couches de 1_1 (filtered = retenue / retenue à feux)
+- traversees.py : comptages et score de 2_2
 - tools/control_traversees.py : contrôle (rectangles exportés pour QGIS)
 
 Les règles de sélection (CROSSING_VALUES_KEPT, SIGNAL_RULES) sont définies ICI
@@ -68,9 +68,9 @@ def filter_crossings(
     Sélectionne les traversées dont le tag `crossing` est dans `values_kept`
     et marque celles à feux (`is_signal`).
 
-    drop=True  : ne renvoie que les traversées retenues (usage contrôle 1_1).
+    drop=True  : ne renvoie que les traversées retenues.
     drop=False : renvoie toutes les traversées avec la colonne booléenne
-                 `crossing_kept` (usage 2_1 : le filtre est porté par `filtered`).
+                 `crossing_kept`.
 
     Colonnes renvoyées : [ids OSM présents], crossing_tag, crossing_kept, is_signal, geometry
     """
@@ -100,21 +100,3 @@ def filter_crossings(
     if drop:
         out = out.loc[kept]
     return out
-
-
-# =============================================================================
-# Préparation (1_1)
-# =============================================================================
-
-def kept_crossings(ctx) -> gpd.GeoDataFrame:
-    """Toutes les traversées du fichier de l'Excel, colonnes crossing_kept et is_signal."""
-    from config import OPERATION_CRS
-    from lib import attributes_common as ac
-    gdf = filter_crossings(load_crossings(str(ac.require(ctx.files[0])), OPERATION_CRS), drop=False)
-    return gdf[gdf.geometry.notna()].copy()
-
-
-def prepare_walk(run, row, ctx) -> gpd.GeoDataFrame:
-    gdf = kept_crossings(ctx)
-    gdf["filtered"] = gdf["crossing_kept"].astype(int)
-    return gdf

@@ -107,8 +107,8 @@ Les champs `filtered` crees en 1_1 (`lib/attributes/<attribut>.py`) permettent d
 | `vitesse_edges` | `step-0/{network}_edges_graph` et tache urbaine | `speed_kph` par troncon (`lib/speed.py`) | couche intermediaire de `step-1` |
 | `vitesse` | `vitesse_edges` | `speed_kph` du troncon | walk, defavorable, `edge_join` |
 | `vitesse_motorisee` | `vitesse_edges` | `speed_kph` converti en score par paliers | bike, favorable (score), `edge_join` |
-| `zone_apaisee` | `vitesse_edges` | filtre `5 < speed_kph < 30` | walk, hors indice GG |
-| `zone_pietonne` | couches OSM `zone_pietonne_edge` et `zone_pietonne_area` | union des lignes (buffer 1 m) et des aires pietonnes | walk, hors indice GG |
+| `zone_apaisee` | SITG `OTC_LIMITATIONS_VITESSE` | zones 30, prescriptions 30 et 20 km/h | walk, GE seulement |
+| `zone_pietonne` | SITG `OTC_ZONE_MODERATION_TRAFIC` | zones pietonnes et zones de rencontre | walk, GE seulement |
 | `traversees` | noeuds de traversee OSM et `vitesse_edges` | besoin selon la vitesse x offre de traversees | walk, favorable, `derived` |
 | `revetement` | segments velo et `tracktype` OSM | 5 classes de surface converties en score | bike, favorable, `edge_join` |
 | `connectivite` | segments | `conn_branching_in_buffer` | walk, favorable (bike : hors indice) |
@@ -565,21 +565,21 @@ Attributs :
 
 - `vitesse` (walk) : `edge_join` de `speed_kph`, clip 50, defavorable;
 - `vitesse_motorisee` (bike) : score 1 a 0 km/h, 0.9 jusqu'a 20, 0.8 jusqu'a 30, 0.4 jusqu'a 50, 0.1 jusqu'a 80, 0 au-dela; `edge_join` de `vitesse_score`, favorable;
-- `zone_apaisee` (walk) : filtre `5 < speed_kph < 30`, hors indice GG;
-- `zone_pietonne` (walk) : union des rues pietonnes (`highway=pedestrian`, buffer 1 m) et des aires pietonnes OSM, sans les acces prives; ne depend plus de la vitesse, hors indice GG.
+- `zone_apaisee` (walk, GE seulement) : zones 30, prescriptions 30 et 20 km/h du SITG (`OTC_LIMITATIONS_VITESSE`), sans lien avec `vitesse_edges`;
+- `zone_pietonne` (walk, GE seulement) : zones pietonnes et zones de rencontre du SITG (`OTC_ZONE_MODERATION_TRAFIC`).
 
 Avec `edge_join` (depuis le 23.12.2026), chaque segment prend la valeur de sa propre arete, sans melange avec les rues voisines aux carrefours. Le buffer de l'Excel ne sert qu'au nom de la colonne. Avant, la marche faisait la moyenne dans un buffer de 10 m et le velo une moyenne ponderee dans un rectangle de 2 m.
 
-La source et le fichier indiques dans l'Excel pour `vitesse`, `zone_apaisee` et `vitesse_motorisee` ne sont pas lus : la couche vient du run.
+La source et le fichier indiques dans l'Excel pour `vitesse` (GG) et `vitesse_motorisee` ne sont pas lus : la couche vient du run.
 
 Limites : vitesse reglementaire estimee, pas vitesse pratiquee; le rattachement a la chaussee la plus proche peut se tromper aux carrefours.
 
 ### `traversees` (marche)
 
-Sources : noeuds `highway=crossing` de 0_1 (`step-0/crossing_nodes.parquet`) et `vitesse_edges`. Code : `lib/attributes/n_traversees.py`, `n_traversees_feux.py` et `traversees.py`.
+Sources : noeuds `highway=crossing` de 0_1 (`step-0/crossing_nodes.parquet`) et `vitesse_edges`. Code : `traversees.py` (comptages et score) et `n_traversees.py` (selection des traversees), dans `lib/attributes/common/`. Une seule ligne dans l'Excel, `traversees`.
 
-1. 1_1 : traversees retenues selon le tag `crossing` (`traffic_signals`, `uncontrolled`, `marked`, `zebra`, `unmarked` ou sans tag); a feux si `crossing=traffic_signals`.
-2. 2_2 : comptages `n_traversees` et `n_traversees_feux` par segment (`count_rectangle`, demi-largeur 10 m, prolongement 5 m), hors indice (`compute_step2_<T>` vrai).
+1. 2_2 : traversees retenues selon le tag `crossing` (`traffic_signals`, `uncontrolled`, `marked`, `zebra`, `unmarked` ou sans tag); a feux si `crossing=traffic_signals`.
+2. 2_2 : comptages `n_traversees` et `n_traversees_feux` par segment (`count_rectangle`, demi-largeur 10 m, prolongement 5 m : `HALF_WIDTH_M` et `EXTEND_M` de `traversees.py`), hors indice.
 3. 2_2 : `traversees = 1 - besoin x (1 - offre)`.
 
 | Vitesse (km/h) | Besoin | Offre |

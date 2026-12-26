@@ -18,6 +18,8 @@ from config import ATTRIBUTS_INFO_SHEET
 # Paramètres
 # Valeurs de source_path_<T> qui signifient « attribut non disponible pour ce territoire »
 UNAVAILABLE_VALUES = {"nan", "none", "", "unavailable"}
+# Anciennes lignes de comptage, ignorées si elles sont encore dans l'Excel : traversees les calcule elle-même
+IGNORED_ATTRIBUTES = {"n_traversees", "n_traversees_feux"}
 
 
 def is_true(col: pd.Series) -> pd.Series:
@@ -32,10 +34,10 @@ def load(run) -> pd.DataFrame:
     - compute_step2 : compute_step2_<T> vrai (comptages intermédiaires hors indice) ;
                       False si la colonne n'existe pas
     - available     : source_path_<T> renseigné (pas vide ni « unavailable »)
-    Les lignes sans nom d'attribut sont retirées.
+    Les lignes sans nom d'attribut et celles de IGNORED_ATTRIBUTES sont retirées.
     """
     df = pd.read_excel(run.attributs_info_path, sheet_name=ATTRIBUTS_INFO_SHEET)
-    df = df[df["attribute"].notna()].copy()
+    df = df[df["attribute"].notna() & ~df["attribute"].isin(IGNORED_ATTRIBUTES)].copy()
 
     include, compute, source = run.col("include_in_index"), run.col("compute_step2"), run.col("source_path")
     df["in_index"] = is_true(df[include]) if include in df.columns else False
@@ -66,7 +68,7 @@ def get_row(df: pd.DataFrame, attribute: str) -> pd.Series:
 
 
 def colname(df: pd.DataFrame, attribute: str, run) -> str:
-    """Nom de colonne step2 d'un attribut : <attribute>_<buffer_size_T> (ex. n_traversees_10)."""
+    """Nom de colonne step2 d'un attribut : <attribute>_<buffer_size_T> (ex. traversees_10)."""
     row = get_row(df, attribute)
     return f"{attribute}_{int(float(row[run.col('buffer_size')]))}"
 

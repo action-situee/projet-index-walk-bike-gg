@@ -9,7 +9,7 @@
    applique filter_column / filter_values, puis la méthode `how` (feature_to_network,
    feature_rectangle, edge_join). Colonne <attribut>_<buffer_size> dans les segments.
 2. Attributs dérivés (how = derived : traversées, coupure), calculés sur ces colonnes par
-   derive() de lib/attributes/<attribut>.py.
+   derive() du module de l'attribut (lib/attributes/, dossiers du territoire).
 3. Export step-2/step2_features (parquet, et gpkg si WRITE_GPKG).
 
 Aucune préparation de données ici : tout est fait en 1_1 (prepare_attributes.prepare_all).
@@ -134,7 +134,7 @@ def load_segments_for_step2(run):
 
 def apply_all(run, only=None) -> gpd.GeoDataFrame:
     """Colonnes de tous les attributs sur les segments, puis attributs dérivés ; export step-2."""
-    from lib.prepare_attributes import load_attribute
+    from lib.prepare_attributes import check_modules, load_attribute
 
     info = attributs_info.load(run)
     rows = attributs_info.rows_for_step2(info)
@@ -143,6 +143,8 @@ def apply_all(run, only=None) -> gpd.GeoDataFrame:
     if only is not None:
         only = [only] if isinstance(only, str) else list(only)
         plain, derived = plain[plain["attribute"].isin(only)], derived[derived["attribute"].isin(only)]
+
+    check_modules(list(derived["attribute"]), run)
 
     segments, edge_keys = load_segments_for_step2(run)
     print(f"{run.network} : {len(segments):,} segments · {len(plain)} attributs · {len(derived)} dérivés\n")
@@ -206,10 +208,10 @@ def apply_derived(run, features, info, derived_rows, report):
     colname = lambda attr: attributs_info.colname(info, attr, run)   # noqa: E731
     for _, row in derived_rows.iterrows():
         name = row["attribute"]
-        mod = attribute_module(name)
-        func = getattr(mod, "derive", None) if mod is not None else None
+        mod = attribute_module(name, run)
+        func = getattr(mod, "derive", None)
         if func is None:
-            print(f"⚠️ {name} : pas de derive() dans lib/attributes/{name}.py, ignoré")
+            print(f"⚠️ {name} : pas de derive() dans {mod.__name__}, ignoré")
             continue
         ctx = {"colname": colname, "segment_speed": speed, "out_name": colname(name), "row": row, "run": run}
         try:
@@ -279,13 +281,16 @@ def coupure_summary(features, run, info=None) -> tuple[pd.DataFrame, pd.DataFram
 
 def traversees_check(features, run, info=None) -> pd.DataFrame | None:
     """Compare les colonnes traversées de step2_features au contrôle de tools/control_traversees.py."""
+    from lib.prepare_attributes import attribute_module
     info = attributs_info.load(run) if info is None else info
     path = run.output_dir / "traversees_control" / "traversees_control_segments.parquet"
     if not path.exists():
         print(f"Contrôle absent ({path}) : lancer tools/control_traversees.py")
         return None
     ctrl = pd.read_parquet(path)
-    pairs = [(attributs_info.colname(info, a, run), a) for a in ("n_traversees", "n_traversees_feux", "traversees")]
+    mod = attribute_module("traversees", run)
+    pairs = [(mod.COUNT_COL, "n_traversees"), (mod.SIGNAL_COUNT_COL, "n_traversees_feux"),
+             (attributs_info.colname(info, "traversees", run), "traversees")]
     cmp = features[["segment_id"] + [a for a, _ in pairs]].merge(
         ctrl[["segment_id"] + [b for _, b in pairs]], on="segment_id", how="inner")
     rows = []

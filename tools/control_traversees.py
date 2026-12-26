@@ -3,12 +3,12 @@
 
 Recalcule, avec l'implémentation de référence (sjoin "within"), les comptages que la
 boucle V3 de 2_2 produit avec how="count_rectangle", puis le score dérivé : mêmes règles
-de sélection (lib/attributes/n_traversees.py), même rectangle (feature_to_network.segment_rectangles),
-même score (lib/attributes/traversees.py, crossing_score_table). Marche seulement : le vélo utilise
+de sélection (module n_traversees), même rectangle (feature_to_network.segment_rectangles),
+même score (module traversees, crossing_score_table). Marche seulement : le vélo utilise
 la coupure.
 
-Entrées : step-1/step1_all_segments, step-1/vitesse_edges, step-0/crossing_nodes,
-          ligne n_traversees de l'Excel marche (buffer_size_<T>, extend_m_<T>)
+Entrées : step-1/step1_all_segments, step-1/vitesse_edges, step-0/crossing_nodes ;
+          rectangle : HALF_WIDTH_M et EXTEND_M du module traversees
 Sorties : Data/output/walk/{T}/traversees_control/
           traversees_control_segments.parquet, traversees_segments.gpkg,
           traversees_crossings_retenues.gpkg, traversees_rectangles.gpkg (si --rectangles)
@@ -22,16 +22,13 @@ from __future__ import annotations
 import argparse
 
 import geopandas as gpd
-import numpy as np
 import pandas as pd
 
 import config
 from config import OPERATION_CRS
-from lib import attributs_info
-from lib.attributes.n_traversees import filter_crossings, load_crossings
-from lib.attributes.traversees import crossing_score_table
 from lib.feature_to_network import segment_rectangles
 from lib.network_segment import load_segments
+from lib.prepare_attributes import attribute_module
 from lib.speed import load_speed
 
 CTRL_COLS = ["segment_id", "edge_id", "speed_kph", "vitesse_classe", "n_traversees",
@@ -56,20 +53,18 @@ def main() -> None:
     args = parser.parse_args()
 
     run = config.run("walk")
-    row = attributs_info.get_row(attributs_info.load(run), "n_traversees")
-    half_width = float(row[run.col("buffer_size")])
-    ext = row.get(run.col("extend_m"), np.nan)
-    extend = float(ext) if pd.notna(ext) else 0.0
+    rules = attribute_module("traversees", run)
+    half_width, extend = rules.HALF_WIDTH_M, rules.EXTEND_M
     print(f"Rectangle : demi-largeur {half_width} m, prolongement {extend} m à chaque bout")
 
     seg = load_segments(run)[["segment_id", "edge_id", "geometry"]].copy()
     seg = seg.merge(load_speed(run), on="edge_id", how="left")
     print(f"Segments sans vitesse : {int(seg['speed_kph'].isna().sum()):,} / {len(seg):,}")
 
-    crossings = filter_crossings(load_crossings(run.step_dir(0, create=False) / "crossing_nodes.parquet", OPERATION_CRS))
+    crossings = rules.filter_crossings(rules.load_crossings(rules.crossings_path(run), OPERATION_CRS))
     counts, rectangles = count_crossings(seg, crossings, half_width, extend)
     seg = seg.join(counts)
-    tab = crossing_score_table(seg["speed_kph"], seg["n_traversees"], seg["n_traversees_feux"])
+    tab = rules.crossing_score_table(seg["speed_kph"], seg["n_traversees"], seg["n_traversees_feux"])
     seg = seg.join(tab.rename(columns={"besoin": "besoin_traversee", "offre": "offre_traversee",
                                        "score": "traversees"}))
 

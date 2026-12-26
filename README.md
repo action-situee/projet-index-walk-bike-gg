@@ -91,11 +91,11 @@ Les sources exactes, millésimes, droits d'usage et périmètres géographiques 
 - `osm_classify_walk`, `osm_classify_bike` : règles propres à chaque réseau dans 0_1 (classes, proxies de trottoir, quais, voies cyclables ouvertes aux piétons, schéma cyclable, graphe orienté) ;
 - `osm_extract` : couches d'attributs OSM de 0_2 et leurs définitions (`layer_specs("walk" | "bike")`) ;
 - `network_segment` : découpage du réseau en segments de 50 m (1_0) ;
-- `speed` : vitesse motorisée par tronçon (`step-1/vitesse_edges`), règles marche et vélo, lue par plusieurs attributs (vitesse, zone_apaisee, vitesse_motorisee) et par le score traversées ;
+- `speed` : vitesse motorisée par tronçon (`step-1/vitesse_edges`), règles marche et vélo, lue par plusieurs attributs (vitesse GG, vitesse_motorisee) et par le score traversées ;
 - `ouvrages_osm` : ponts et tunnels OSM (cache par territoire), lus par la pente, interaction_tram et la coupure ;
 - `prepare_attributes` (`prepare_all`) : préparation de toutes les couches d'attributs d'un réseau (1_1), dans l'ordre des dépendances ;
 - `apply_attributes` (`apply_all`) : application des méthodes `how` aux segments et attributs dérivés (2_2) ;
-- **`attributes/`** : **un module par attribut**, nommé comme la colonne `attribute` de l'Excel (`amenite.py`, `interaction_tram.py`, `coupure.py`...). Il contient la méthode et tous ses paramètres en tête de fichier ; quand l'attribut existe pour les deux réseaux avec des règles différentes, les deux variantes sont dans le même fichier (`prepare_walk`, `prepare_bike` ; `prepare` si elles sont identiques). Attributs dérivés : `derive()`. Contrat détaillé dans `lib/attributes/__init__.py`. Un attribut de l'Excel sans module est lu tel quel ;
+- **`attributes/`** : **un module par attribut**, nommé comme la colonne `attribute` de l'Excel (`amenite.py`, `interaction_tram.py`, `coupure.py`...). Il contient la méthode et tous ses paramètres en tête de fichier ; quand l'attribut existe pour les deux réseaux avec des règles différentes, les deux variantes sont dans le même fichier (`prepare_walk`, `prepare_bike` ; `prepare` si elles sont identiques). Attributs dérivés : `derive()`. Contrat détaillé dans `lib/attributes/__init__.py`. Les modules sont rangés par territoire : `GE/` (et `GG/` si besoin) pour les méthodes propres à un territoire, `common_GG_GE/` pour les méthodes communes à GG et GE liées à une donnée locale, `common/` pour celles valables partout (OSM, réseau). Le code cherche dans le dossier du territoire de `config.py`, puis dans les dossiers communs (`attribute_folders` de `territories.py`), et passe un module qui n'a pas de méthode pour le réseau. Un attribut de l'Excel sans module arrête le calcul ;
 - `attributes_common` : briques partagées par les modules d'attributs (lecture d'une source, rasters en points, couverture du sol, résultat par segment) ;
 - `index_compute` (`compute_index`) : indice par segment (3_1) : remplissage des NaN, doublons parallèles (vélo), régime urbain / non urbain (marche), histogrammes, normalisation, indices et sous-indices, masque RD hors agglo (marche), score hiérarchisé (vélo), exports ;
 - `index_aggregate` (`aggregate_index`) : agrégation de l'indice sur les unités spatiales de `territories.py` (3_2).
@@ -171,7 +171,7 @@ Les Excel sont lus dans `Data/input/attributs` **de ce dépôt** (`config.ATTRIB
 - plusieurs fichiers : séparés par « ; » (ex. `density_all_walk.tif; density_all_bike.tif`), dans l'ordre attendu par la méthode de l'attribut ; un seul dossier vaut pour tous les fichiers, sinon un dossier par fichier ;
 - `step-0`, `step-1`... dans `source_path` : sortie de ce dépôt pour le réseau courant (`Data/output/{network}/{T}/step-N`), ex. `step-0` + `osm_attributes.gpkg`, `step-0` + `crossing_nodes.parquet` ; toute autre valeur est relative à `INPUT_ROOT`.
 
-La colonne `save_format` n'est plus lue. Pour `vitesse`, `zone_apaisee`, `vitesse_motorisee` et `connectivite`, la source de l'Excel n'est pas lue non plus : ces attributs sont calculés à partir du réseau.
+La colonne `save_format` n'est plus lue. Pour `vitesse` (GG), `vitesse_motorisee` et `connectivite`, la source de l'Excel n'est pas lue non plus : ces attributs sont calculés à partir du réseau.
 
 Les sources non OSM (fichier, producteur, préparation, limites) sont décrites dans `attribute_method.md`, section « Sources non OSM ». Restent à documenter : quelques producteurs et millésimes, signalés dans cette section, ainsi que le statut de diffusion et les restrictions d'usage. [À COMPLÉTER]
 

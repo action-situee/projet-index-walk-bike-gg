@@ -6,8 +6,8 @@
     controle = prepare_all(run, only=["canopee"])   # un attribut (et ce qui lui manque)
 
 Pour chaque ligne de l'Excel traitée en 2_2 (include_in_index ou compute_step2 vrai, how
-différent de « derived »), appelle lib/attributes/<attribut>.py (prepare_<réseau> ou prepare ;
-lecture telle quelle s'il n'y a pas de module, voir lib/attributes/__init__.py) et écrit la couche :
+différent de « derived »), appelle le module <attribut>.py du territoire (prepare_<réseau> ou
+prepare ; dossiers cherchés et ordre : lib/attributes/__init__.py) et écrit la couche :
   - step-1/attributs/<attribut>.parquet           lu par 2_2
   - step-1/attributs/attributs_<réseau>.gpkg      une couche par attribut, pour QGIS
 tout en OPERATION_CRS (EPSG:2056).
@@ -17,7 +17,8 @@ exporté avant lui ; une dépendance circulaire arrête tout. Avec `only`, une d
 présente sur disque est réutilisée, sinon elle est recalculée.
 
 Un attribut en erreur (fichier manquant, méthode à définir...) est noté dans le tableau de
-contrôle et n'arrête pas les autres ; ceux qui en dépendent sont sautés.
+contrôle et n'arrête pas les autres ; ceux qui en dépendent sont sautés. Seule exception : un
+attribut sans module arrête tout dès le départ.
 """
 from __future__ import annotations
 
@@ -44,39 +45,69 @@ INTERMEDIATE = ("segments", "vitesse_edges", "ouvrages_osm")
 ALWAYS_PRODUCE = ("vitesse_edges",)   # produit à chaque run complet (lu aussi par les dérivés de 2_2)
 
 
-def attribute_module(name: str):
-    """lib/attributes/<name>.py, ou None s'il n'existe pas (attribut lu tel quel)."""
+class MissingModule(LookupError):
+    """Attribut sans module dans les dossiers du territoire (territories.py, attribute_folders)."""
+
+
+def module_folders(run) -> list[str]:
+    """Sous-dossiers de lib/attributes/ du territoire, dans l'ordre de recherche (territories.py)."""
+    return list(run.territory_config["attribute_folders"])
+
+
+def attribute_module(name: str, run):
+    """Module de l'attribut : premier dossier du territoire où <name>.py sert le réseau du run.
+
+    Un module sert un réseau s'il définit prepare_<réseau>, prepare ou derive : un module GE écrit
+    pour la marche ne masque donc pas le module commun en vélo. MissingModule si aucun ne convient.
+    """
     import importlib
-    import importlib.util
-    if importlib.util.find_spec(f"lib.attributes.{name}") is None:
-        return None
-    return importlib.import_module(f"lib.attributes.{name}")
+    from lib import attributes
+    root = Path(attributes.__file__).parent
+    for folder in module_folders(run):
+        if not (root / folder / f"{name}.py").exists():
+            continue
+        mod = importlib.import_module(f"lib.attributes.{folder}.{name}")
+        if any(hasattr(mod, fn) for fn in (f"prepare_{run.network}", "prepare", "derive")):
+            return mod
+    raise MissingModule(f"{name} : aucun module pour {run.territory} / {run.network} dans lib/attributes/ "
+                        f"(dossiers cherchés : {', '.join(module_folders(run))})")
 
 
-def prepare_function(name: str, network: str):
-    """prepare_<network>, sinon prepare, sinon lecture telle quelle (generic)."""
-    mod = attribute_module(name)
-    if mod is None:
-        return ac.generic
-    fn = getattr(mod, f"prepare_{network}", None) or getattr(mod, "prepare", None)
+def check_modules(names, run) -> None:
+    """Arrête tout de suite, avec la liste complète, si des attributs n'ont pas de module."""
+    missing = []
+    for name in names:
+        try:
+            attribute_module(name, run)
+        except MissingModule:
+            missing.append(name)
+    if missing:
+        raise MissingModule(f"Attributs sans module pour {run.territory} / {run.network} : {', '.join(missing)} "
+                            f"(dossiers cherchés dans lib/attributes/ : {', '.join(module_folders(run))})")
+
+
+def prepare_function(name: str, run):
+    """prepare_<réseau>, sinon prepare, du module de l'attribut."""
+    mod = attribute_module(name, run)
+    fn = getattr(mod, f"prepare_{run.network}", None) or getattr(mod, "prepare", None)
     if fn is None:
-        raise ac.NotReady(f"lib/attributes/{name}.py n'a pas de méthode pour le réseau {network} "
-                          f"(prepare_{network} ou prepare)")
+        raise ac.NotReady(f"{mod.__name__} n'a pas de méthode de préparation pour le réseau {run.network} "
+                          f"(prepare_{run.network} ou prepare)")
     return fn
 
 
-def depends_of(name: str, network: str) -> list[str]:
+def depends_of(name: str, run) -> list[str]:
     """DEPENDS du module de l'attribut : liste commune, ou dict par réseau."""
-    mod = attribute_module(name) if name not in INTERMEDIATE else None
-    deps = getattr(mod, "DEPENDS", []) if mod is not None else []
+    if name in INTERMEDIATE:
+        return []
+    deps = getattr(attribute_module(name, run), "DEPENDS", [])
     if isinstance(deps, dict):
-        deps = deps.get(network, [])
+        deps = deps.get(run.network, [])
     return list(deps)
 
 
-def needs_source(name: str) -> bool:
-    mod = attribute_module(name)
-    return not (mod is not None and getattr(mod, "NO_SOURCE", False))
+def needs_source(name: str, run) -> bool:
+    return not getattr(attribute_module(name, run), "NO_SOURCE", False)
 
 
 # =============================================================================
@@ -183,13 +214,13 @@ def load_existing(run, name: str):
 
 
 class _DependsMap:
-    """depends.get(name) -> dépendances de l'attribut (lues dans son module) pour ce réseau."""
+    """depends.get(name) -> dépendances de l'attribut (lues dans son module) pour ce run."""
 
-    def __init__(self, network: str):
-        self.network = network
+    def __init__(self, run):
+        self.run = run
 
     def get(self, name, default=None):
-        return depends_of(name, self.network)
+        return depends_of(name, self.run)
 
 
 # =============================================================================
@@ -274,9 +305,10 @@ def prepare_all(run, only=None, *, raise_errors: bool | None = None) -> pd.DataF
     rows_by_attr = {r["attribute"]: r for _, r in info.iterrows()}
 
     targets = list(rows["attribute"])
+    check_modules(targets, run)
     if only is None:
         targets = list(ALWAYS_PRODUCE) + targets
-    depends = _DependsMap(run.network)
+    depends = _DependsMap(run)
     order = dependency_order(targets, depends, reuse=lambda n: exists_on_disk(run, n))
     print(f"{run.network} : {len(order)} étapes -> {', '.join(order)}\n")
 
@@ -297,12 +329,10 @@ def prepare_all(run, only=None, *, raise_errors: bool | None = None) -> pd.DataF
                                "durée s": round(time.perf_counter() - t0, 1)})
                 continue
             row = rows_by_attr[name]
-            if needs_source(name) and not bool(row["available"]):
+            if needs_source(name, run) and not bool(row["available"]):
                 raise ac.MissingSource(f"non disponible ({run.col('source_path')} vide ou « unavailable »)")
             ctx.files = attributs_info.source_files(run, row)
-            if attribute_module(name) is None:
-                print("  (pas de lib/attributes/%s.py : lu tel quel)" % name)
-            gdf = prepare_function(name, run.network)(run, row, ctx)
+            gdf = prepare_function(name, run)(run, row, ctx)
             if "filtered" not in gdf.columns:
                 gdf["filtered"] = 1
             write_layer(run, name, gdf)

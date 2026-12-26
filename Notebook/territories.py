@@ -12,6 +12,9 @@ from __future__ import annotations
 TERRITORY_CONFIG: dict[str, dict] = {
     "GG": {
         "label": "Grand Genève",
+        # Sous-dossiers de lib/attributes/ où chercher le module d'un attribut, dans cet ordre
+        # (un dossier absent est ignoré)
+        "attribute_folders": ["GG", "common_GG_GE", "common"],
         # Périmètre d'étude (AOI) des étapes 0 et 1
         "aoi_shapefile": "network_agreg/AGGLO_PERIMETRE_AVEC_LAC-SHP/AGGLO_PERIMETRE_AVEC_LAC.shp",
         # Extraits OSM locaux lus par lib/osm_source.py (produits par tools/prepare_osm_local.py)
@@ -64,7 +67,8 @@ TERRITORY_CONFIG: dict[str, dict] = {
     },
     "GE": {
         "label": "Canton de Genève",
-        "aoi_shapefile": "network_agreg/CAD_LIMITE_CANTON-SHP/CAD_LIMITE_CANTON_POLYGON.shp",
+        "attribute_folders": ["GE", "common_GG_GE", "common"],
+        "aoi_shapefile": "network_agreg/shp_geneva_canton_boundaries/geneva_canton_boundaries.shp",
         # À PRODUIRE : aucun extrait OSM GE n'existe encore (2026-12-21).
         # `python tools/prepare_osm_local.py --territory GE --extract-from <pbf large>`
         # le découpe avec le périmètre CAD_LIMITE_CANTON.
@@ -78,7 +82,9 @@ TERRITORY_CONFIG: dict[str, dict] = {
         "urban_footprint": "network_agreg/AGGLO_TACHE_URBAINE_2022.gpkg",
         # Pas de masque RD (routes françaises) ni d'unités d'agrégation définies pour GE : à compléter.
         "rd_hors_agglo": [],
-        "aggregation_units": {},
+        "aggregation_units": {"girec": {"path": "network_agreg/GEO_GIREC-SHP/GEO_GIREC.shp", "id": "OBJECTID"},
+
+            "carreau200": {"path": "network_agreg/AGGLO_CARREAU_200-SHP/AGGLO_CARREAU_200.shp", "id": "GRID_ID"},},
         # Pas de liste de communes : l'ancienne était une copie de celle de GG.
         "places": [],
     },
