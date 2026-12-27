@@ -38,6 +38,10 @@ TERRITORY_CONFIG: dict[str, dict] = {
              "routes": "network/datagouv/RD_74/RRD74_Hierarchisation.shp",
              "agglo": "network/datagouv/RD_74_agglo/rd en agglo haute savoie.shp"},
         ],
+        # Segments d'intérêt (voie verte d'Annemasse, quai du Général-Guisan...) : gpkg de lignes,
+        # couche à lire et colonne du nom du lieu. 3_1 exporte à part les segments de l'indice qui suivent ces
+        # lignes (lib/interest_segments.py). Facultatif : sans cette clé, pas d'export à part.
+        "interest_segments": {"path": "network_agreg/GG_SEGMENTS_INTERET.gpkg", "layer": "rues", "name": "nom_rue"},
         # Unités d'agrégation de 3_2 : nom -> fichier et identifiant, ou "builder" (fonction de
         # lib/index_aggregate.py qui construit la couche à partir de "contours")
         "aggregation_units": {

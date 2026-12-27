@@ -793,6 +793,7 @@ Code : `lib/index_compute.py` (3_1) et `lib/index_aggregate.py` (3_2). Les param
 
 - `step3_index.parquet` / `.csv` : tous les segments (lus par 3_2), EPSG:4326.
 - `step3_index.gpkg` : couche `step3_index` (tous les segments). Marche : couches `step3_index_urban` et `step3_index_non_urban`, limitées aux segments du régime dont `walk_index` est défini (pas de NaN dans QGIS) ; chaque couche porte `walk_index`, `walk_index_unweighted`, les classes et `urbain`.
+- `step3_index_segments_interet.gpkg` (seulement si `interest_segments` est défini dans territories.py) : segments qui suivent une ligne de cette couche, avec toutes les colonnes de `step3_index`, plus `interet_nom` (lieu), `interet_part` (part du segment couverte) et `interet_distance_m` (distance moyenne à la ligne). Un segment est gardé si au moins 50 % de sa longueur est à moins de 15 m (marche) ou 10 m (vélo) de la ligne, avec un écart de direction d'au plus 30° (paramètres en tête de `lib/interest_segments.py`).
 - `step3_parametres.json` : paramètres du run (seuil et rampe du socle, agrégation, dilatation de la tache urbaine, nan_policy...) et colonnes de poids utilisées, relus par l'analyse des poids (4_1).
 
 ### Agrégation (3_2)

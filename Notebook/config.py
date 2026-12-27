@@ -35,7 +35,7 @@ from territories import TERRITORY_CONFIG
 # Territoire du dépôt
 # ---------------------------------------------------------------------------
 # Un seul endroit à changer. Dans un clone, il est déjà écrit et ne bouge plus.
-TERRITORY = "LS"  # "GG" | "GE"
+TERRITORY = "GG"  # "GG" | "GE"
 
 NETWORKS = ("walk", "bike")
 

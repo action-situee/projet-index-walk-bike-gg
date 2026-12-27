@@ -38,6 +38,7 @@ from sklearn.preprocessing import MinMaxScaler
 from config import EXPORT_CRS, OPERATION_CRS
 from lib import attributs_info
 from lib.geo_utils import angle_diff, get_line_parts, segment_angles
+from lib.interest_segments import export_interest_segments
 
 # =============================================================================
 # Paramètres de méthode
@@ -597,7 +598,8 @@ def plot_socle(gdf, run, threshold, delta, thresholds):
 # =============================================================================
 def export_index(run, gdf: gpd.GeoDataFrame) -> None:
     """step3_index.csv / .parquet / .gpkg (couche step3_index). Marche : couches step3_index_urban et
-    step3_index_non_urban, limitées aux segments du régime dont l'indice est défini."""
+    step3_index_non_urban, limitées aux segments du régime dont l'indice est défini.
+    step3_index_segments_interet.gpkg si le territoire a une couche de segments d'intérêt."""
     out = run.step_dir(3)
     exp = gdf.to_crs(EXPORT_CRS)
     exp.to_csv(out / "step3_index.csv", index=False)
@@ -611,6 +613,7 @@ def export_index(run, gdf: gpd.GeoDataFrame) -> None:
             sub = exp[(exp["urbain"] == value) & exp[run.index_col].notna()]
             sub.to_file(gpkg, layer=f"step3_index_{regime}", driver="GPKG")
             print(f"  couche step3_index_{regime} : {len(sub):,} segments")
+    export_interest_segments(run, gdf)
 
 
 PARAMS_FILE = "step3_parametres.json"   # paramètres du run 3_1, relus par l'analyse des poids (step 4)
