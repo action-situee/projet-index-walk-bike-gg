@@ -88,4 +88,29 @@ TERRITORY_CONFIG: dict[str, dict] = {
         # Pas de liste de communes : l'ancienne était une copie de celle de GG.
         "places": [],
     },
+    "LS": {
+        "label": "Lausanne",
+        "attribute_folders": ["LS", "common_GG_GE", "common"],
+        "aoi_shapefile": "network_agreg/shp_lausannne_agglo_boundaries/lausanne.shp",
+        # À PRODUIRE : aucun extrait OSM LS n'existe encore (2026-12-21).
+        # `python tools/prepare_osm_local.py --territory LS --extract-from <pbf large>`
+        # le découpe avec le périmètre CAD_LIMITE_CANTON.
+        "osm_files": {
+            "full": "osm_raw/LS_clean.osm",
+            "network": "osm_raw/LS_network.osm",
+        },
+        # Même schéma d'agglomération (il couvre le canton) : à vérifier sur LS.
+        "cycling_schema": [],
+        # Même tache urbaine d'agglomération : à vérifier sur LS.
+        "urban_footprint": "network_agreg/LAUSANNE/LS_TACHE_URBAINE.gpkg",
+        # Pas de masque RD (routes françaises) ni d'unités d'agrégation définies pour LS : à compléter.
+        "rd_hors_agglo": [],
+        "aggregation_units": [],
+        # Pas de liste de communes : l'ancienne était une copie de celle de GG.
+        "places": [],
+    },
 }
+
+
+
+
