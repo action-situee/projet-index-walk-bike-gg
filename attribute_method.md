@@ -31,7 +31,7 @@ Sont couverts ici :
 Ne sont pas documentees en detail dans cette version :
 
 - les attributs non disponibles pour GG (`largeur_trottoir`, `stationnement_genant`, `attente`);
-- la fabrication des couches en amont (bruit unifie, MNT, accidents, densites) : elle se fait dans les notebooks `0_1_bis_*` et `PANEL_LEMANIQUE` de `projet_pieton_gg`, hors de ce depot;
+- la fabrication des couches en amont (bruit unifie, MNT, accidents : notebooks de `tools/GG_prepare_data/`; densites : `PANEL_LEMANIQUE` de `projet_pieton_gg`, hors de ce depot);
 - les ponderations finales d'indice, qui relevent des notebooks d'indexation;
 - les controles de qualite exhaustifs de completude OSM.
 
@@ -683,11 +683,11 @@ Valeurs relevees pour GG dans les deux Excel le 23.12.2026. Les Excel restent la
 | `coupure` | bike | `network_agreg/AGGLO_HIERARCHIE_ROUTE.gpkg` | SITG | `derived`, 10 m | defavorable |
 | `interaction_tram` | bike | `attributs/tram/` (3 fichiers) | SITG et saisie manuelle | `edge_join` | defavorable |
 
-Un shapefile doit etre copie avec ses fichiers annexes (`.dbf`, `.shx`, `.prj`, `.cpg`). Une description de l'origine de plusieurs couches se trouve dans `projet_pieton_gg` (`registre_hypotheses_cyclabilite.md` et notebooks `0_1_bis_*`).
+Un shapefile doit etre copie avec ses fichiers annexes (`.dbf`, `.shx`, `.prj`, `.cpg`). Une description de l'origine de plusieurs couches se trouve dans `projet_pieton_gg` (`registre_hypotheses_cyclabilite.md`) et dans les notebooks de `tools/GG_prepare_data/`.
 
 ### `bruit`
 
-- **Source** : raster unique de 10 m en classes ORHANE 1 a 7, assemble hors de ce depot (`0_1_bis_bruit_unifie.ipynb` de `projet_pieton_gg`). France : indicateur multibruit ORHANE 2023 (route, fer, aerien; ATMO Auvergne-Rhone-Alpes, Acoucite, Cerema). Suisse : **bruit routier de jour seul** (sonBASE, OFEV, etat 2021) dans le fichier en place depuis le 23.12.2026, produit avec `CH_MULTIBRUIT = False`. Maximum des deux pays a la frontiere.
+- **Source** : raster unique de 10 m en classes ORHANE 1 a 7, assemble par `tools/GG_prepare_data/0_1_bis_bruit_unifie.ipynb`. France : indicateur multibruit ORHANE 2023 (route, fer, aerien; ATMO Auvergne-Rhone-Alpes, Acoucite, Cerema). Suisse : **bruit routier de jour seul** (sonBASE, OFEV, etat 2021) dans le fichier en place depuis le 23.12.2026, produit avec `CH_MULTIBRUIT = False`. Maximum des deux pays a la frontiere.
 - **Choix assume (23.12.2026)** : la version suisse multibruit (`CH_MULTIBRUIT = True` : route, fer et aerien OFAC, de jour et de nuit) n'est pas retenue. Le bruit aerien y pese tres fort et n'est pas juge pertinent pour l'indice. Consequence : le fer et la nuit sont absents aussi cote suisse, alors que la France garde route, fer et aerien.
 - **Absences de donnee** : dans le perimetre, un pixel sans valeur recoit la classe 1, la plus calme (`ABSENCE_CLASSE = 1`, 15,5 % du perimetre, surtout en Suisse et sur le lac). Hors perimetre : 0, lu comme sans donnee.
 - **Preparation** : un point par pixel garde, un pixel sur deux en x et en y (un point tous les 20 m), marche et velo. `bruit_norm = (classe - 1) / 6`. Le fichier doit etre le raster `.tif`, pas le `.gpkg`. Un segment encore sans donnee : moyenne en marche (`mean_if_missing`), NaN en velo (`keep_nan`).
@@ -716,7 +716,7 @@ Un shapefile doit etre copie avec ses fichiers annexes (`.dbf`, `.shx`, `.prj`, 
 
 ### `pente`
 
-- **Source** : MNT de 2 m en EPSG:2056, assemble hors de ce depot (`0_1_bis_mnt_dalles_assemblage.ipynb`) a partir de swissALTI3D (swisstopo) et de RGE ALTI 1 m (IGN). Le fichier attendu contient des **altitudes** : un raster de pente (comme `pente_2056.tif`) donne un resultat faux.
+- **Source** : MNT de 2 m en EPSG:2056, assemble par `tools/GG_prepare_data/0_1_bis_mnt_dalles_assemblage.ipynb` a partir de swissALTI3D (swisstopo) et de RGE ALTI 1 m (IGN). Le fichier attendu contient des **altitudes** : un raster de pente (comme `pente_2056.tif`) donne un resultat faux.
 - **Calcul** (`lib/attributes/pente.py`) : altitude aux deux extremites du segment, pente = |dz| / longueur x 100, puis lissage gaussien sur les segments voisins (sigma 1, 2 sauts). Marche et velo : sur les ponts et tunnels OSM, l'altitude du MNT est remplacee par une interpolation entre les extremites de l'ouvrage.
 - **Agregation** : marche et velo prennent la pente lissee du segment (`edge_join`, colonne `pente`, en %). Un segment sans altitude reste NaN (`keep_nan`). Clip 15 pour les deux reseaux : toute pente de 15 % ou plus recoit la moins bonne valeur. Avant le 23.12.2026, la marche faisait la `sum` des pentes dans un buffer de 10 m.
 - **Limites** : les segments tres courts amplifient les erreurs d'altitude; montee et descente ne sont pas distinguees (`slope_pct_signed` donne la pente orientee dans le sens du trace, non utilisee); un ouvrage sans noeud d'appui hors ouvrage garde l'altitude du MNT.
@@ -724,7 +724,7 @@ Un shapefile doit etre copie avec ses fichiers annexes (`.dbf`, `.shx`, `.prj`, 
 
 ### `accident`
 
-- **Source** : une ligne par accident corporel, 2021-2025, dans le perimetre du Grand Geneve. Suisse : OFROU. France : BAAC. Les deux couches sortent du meme notebook, hors de ce depot (`0_1_bis_accident_unifiee.ipynb` de `projet_pieton_gg`, parametre `RESEAU`).
+- **Source** : une ligne par accident corporel, 2021-2025, dans le perimetre du Grand Geneve. Suisse : OFROU. France : BAAC. Les deux couches sortent du meme notebook, `tools/GG_prepare_data/0_1_bis_accident_unifiee.ipynb` (parametre `RESEAU`).
 - **Marche** : `accidents_pieton_GG_2021_2025.gpkg`, 1 006 accidents impliquant un pieton (791 en Suisse, 215 en France). Suisse : `AccidentInvolvingPedestrian`. France : au moins un usager pieton (`catu` = 3). Les usagers de trottinettes et autres engins ne sont pas comptes comme pietons. Clip 4 : au 23.12.2026, sur le reseau d'avant l'ajout des voies cyclables, 12 % des segments ont au moins un accident a moins de 150 m et 2 % en ont 4 ou plus. Remplace `Merged_GG_2019_2023.shp` (tous modes).
 - **Velo** : `accidents_velo_GG_2021_2025.gpkg`, 1 386 accidents impliquant un velo (1 251 en Suisse, 135 en France). Suisse : `AccidentInvolvingBicycle`, sans les pertes de maitrise (type `at0`), surtout des chutes seules tres peu recensees en France. France : `catv` 1 et 80, velos a assistance electrique inclus. Clip 10.
 - **Preparation** : aucun filtre. Un accident entre un velo et un pieton est dans les deux couches.

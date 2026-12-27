@@ -108,6 +108,8 @@ Les sources exactes, millésimes, droits d'usage et périmètres géographiques 
 
 `tools/` contient les scripts lancés hors notebook : `prepare_osm_local.py` (extraits OSM d'un territoire), `compare_step0.py` (comparaison des sorties de l'étape 0 avec `projet_pieton_gg`) et `control_traversees.py` (contrôle du score traversées de la marche, hors indice).
 
+`tools/GG_prepare_data/` contient les notebooks qui fabriquent les couches du Grand Genève en amont de `1_1` : `0_1_bis_bruit_unifie` (bruit), `0_1_bis_mnt_dalles_assemblage` (MNT) et `0_1_bis_accident_unifiee` (accidents, vélo ou marche). Les données brutes restent dans `projet_pieton_gg/Data/input/attributs/GG` ; autre emplacement : `INDEX_SOURCES_GG` dans `.env`.
+
 `Notebook/Step 1/` prépare les segments et les attributs calculés sur le réseau, un notebook par réseau :
 
 - `1_0_walk`, `1_0_bike` : segments de 50 m → `step-1/step1_all_segments` ;
